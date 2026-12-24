@@ -100,5 +100,7 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 - Jam: `shared/Usable.mc` (`weekRules`): mingguan habis/satu-satunya jadi angka utama di app, glance, dan watch face; 5h yang terblokir digambar **abu** (hijau redup tetap khusus data lama); notifikasi limit mingguan habis & reset (`nk` `l`/`b`).
 - **Gemini tanpa T3 (siap, belum terbukti dengan akun asli)**: `agy-cli.mjs` + `login.mjs`; `agy usage --json` resmi di home terpisah per akun `~/.t3-gauge/agy/<instanceId>` (di luar repo). Sudah diuji: `agy` asli tanpa login + alur penuh dengan `agy` tiruan. Agent **nggak boleh** menjalankan loginnya, menyalin token, atau memakai folder kredensial T3. Jangan jalankan `agy` dengan home default (menulis ke `~/.gemini`). Dasar resmi & risiko Terms: `docs/riset-t3-usage.md` §6. `v1.0.0` menunggu bukti ini (syarat Nopal: semua angka tetap jalan saat T3 ditutup).
 
+- PRG `v0.8.0` tersalin ke jam 25 Des 03:07 WITA (Caliber & Halo nggak perlu dipasang ulang). Belum terbukti di jam: baru terpasang setelah USB dicabut; cek `Watch : v0.8.0` di `health.mjs`.
+
 **Menunggu keputusan Nopal:** tag/GitHub Release `v0.8.0`; login sekali per akun Gemini (`node pusher/login.mjs --account <nama>`, Nopal yang memilih akun di browser), lalu buktikan saat T3 tertutup -> `v1.0.0`.
 **Langkah berikutnya (opsional):** Pantau `Drain` baterai (`health.mjs`); opsional pindah region `sin1`; uninstall `CompSpike` lewat jam/Garmin Express kalau masih tampil.
