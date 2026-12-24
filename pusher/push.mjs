@@ -41,7 +41,8 @@ import { connect as netConnect } from 'node:net';
 import { homedir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cachedAccount, pickCliTargets, readClaudeUsage } from './claude-cli.mjs';
+import { readAccount, readAgyUsage } from './agy-cli.mjs';
+import { cachedAccount, CLI_INTERVAL_MS, pickCliTargets, readClaudeUsage } from './claude-cli.mjs';
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -56,8 +57,10 @@ const VERBOSE = args.has('--verbose');
 const FORCE = args.has('--force');
 // Untuk tes: perlakukan T3 seperti tertutup tanpa benar-benar menutupnya.
 const SIMULATE_T3_CLOSED = args.has('--t3-closed') || process.env.SIMULATE_T3_CLOSED === '1';
-// Sumber cadangan Claude lewat CLI resmi (claude-cli.mjs); CLAUDE_CLI=off mematikannya.
-const CLI_ENABLED = !/^(0|off|false)$/i.test(String(process.env.CLAUDE_CLI || '').trim());
+// Sumber cadangan lewat CLI resmi (claude-cli.mjs, agy-cli.mjs); CLAUDE_CLI=off / AGY_CLI=off mematikannya.
+const isOff = (v) => /^(0|off|false)$/i.test(String(v || '').trim());
+const CLAUDE_CLI_ENABLED = !isOff(process.env.CLAUDE_CLI);
+const AGY_CLI_ENABLED = !isOff(process.env.AGY_CLI);
 const LOG_ARG = argv.includes('--log') ? argv[argv.indexOf('--log') + 1] : undefined;
 const LOG_FILE = argv.includes('--log')
   ? resolve(HERE, LOG_ARG && !LOG_ARG.startsWith('--') ? LOG_ARG : 'out/pusher.log')
@@ -88,7 +91,7 @@ const ASYNC_PROBE_WAIT_MS = 15 * 1000;
 const ASYNC_PROBE_POLL_MS = 1500;
 // Tunggu probe async cuma kalau run baru berjalan < ini (task dibatasi 3 menit).
 const ASYNC_WAIT_BUDGET_MS = 60 * 1000;
-// Sumber cadangan Claude CLI cuma dimulai kalau run baru berjalan < ini (terburuk ±75 dtk + PUT).
+// Sumber cadangan (CLI resmi) cuma dimulai kalau run baru berjalan < ini (terburuk ±75 dtk + PUT).
 const CLI_START_BUDGET_MS = 60 * 1000;
 // Setelah sekian refresh biasa beruntun nggak menghasilkan probe (padahal throttle T3 sudah lewat), minta
 // `fresh:true` sekali per jeda backoff: jalur itu langsung menjalankan probe usage tanpa cek kesehatan provider.
@@ -272,6 +275,8 @@ async function main() {
     waitMs: null,
     cli: null,
     cliMs: null,
+    agy: null,
+    agyMs: null,
     putMs: null,
     httpStatus: null,
     bytes: null,
@@ -281,16 +286,22 @@ async function main() {
   const cachesDir = join(T3_HOME, 'caches');
   const known = freshMemory(readState(STATE_FILE).last, runStart);
   const providers = discoverProviders(cachesDir, process.env, known);
-  // Sidik akun per provider: dari cache T3, atau yang terakhir diketahui kalau cache-nya sedang kosong.
-  const accounts = Object.fromEntries(providers.map(({ instanceId: id }) => [id, cachedAccount(cachesDir, id) ?? known[id]?.acct ?? null]));
-  const memory = sameAccount(known, accounts);
+  // Sidik akun per provider: dari cache T3, atau yang terakhir diketahui kalau cache-nya nggak bisa memastikan.
+  const readAccounts = () => Object.fromEntries(providers.map(({ instanceId: id }) => {
+    const acct = cachedAccount(cachesDir, id);
+    return [id, acct === undefined ? known[id]?.acct : acct];
+  }));
+  let accounts = readAccounts();
+  let memory = sameAccount(known, accounts);
   let putFailed = false;
+  let t3Closed = false;
   // Perubahan state yang harus dimasukkan ke state.json di akhir run (digabung dengan state terbaru).
   const patch = {};
   const state = readState(STATE_FILE, providers);
 
   try {
-    let limits = restoreLimits(readCaches(providers), memory, providers);
+    const cached = readCaches(providers);
+    let limits = restoreLimits(cached, memory, providers);
     const checked = providers.map((p) => checkedAtMs(limits[p.instanceId]));
     const incomplete = checked.some((ms) => ms === 0);
     const age = Date.now() - Math.min(...checked);
@@ -305,10 +316,11 @@ async function main() {
     );
 
     // Probe async yang selesai setelah run sebelumnya berhenti menunggu: hitung sukses, jangan backoff.
-    const reconciled = reconcileStuck(limits, state, providers);
+    // Yang dilihat cache T3 sendiri: angka dari sumber cadangan bukan bukti probe T3 jalan.
+    const reconciled = reconcileStuck(cached, state, providers);
     if (reconciled !== state.stuck) {
+      patch.stuck = Object.fromEntries(Object.entries(reconciled).filter(([id, n]) => n !== state.stuck?.[id]));
       state.stuck = reconciled;
-      patch.stuck = reconciled;
     }
 
     const targets = NO_REFRESH ? [] : pickRefreshTargets(limits, state, Date.now(), { providers });
@@ -324,9 +336,9 @@ async function main() {
         // Cooldown dihitung dari awal percobaan (bukan hasilnya), supaya refresh yang menggantung pun tertahan.
         const stamp = Date.now();
         patch.refreshAt = stamp;
-        patch.refreshAtBy = { ...state.refreshAtBy, ...Object.fromEntries(ids.map((id) => [id, stamp])) };
+        patch.refreshAtBy = Object.fromEntries(ids.map((id) => [id, stamp]));
         ev.refreshed = true;
-        if (!DRY_RUN) writeState({ ...readState(STATE_FILE, providers), refreshAt: patch.refreshAt, refreshAtBy: patch.refreshAtBy });
+        if (!DRY_RUN) writeState(mergeState(readState(STATE_FILE, providers), { refreshAt: stamp, refreshAtBy: patch.refreshAtBy }));
       };
       try {
         const origin = await findT3Origin(); // lempar T3ClosedError kalau T3 mati: bukan error, nggak ada token diminta
@@ -348,11 +360,11 @@ async function main() {
           mergeUsable(limits, moved, providers);
           debug(`tunggu probe async ${ids2.join(', ')}: ${fmtAge(ev.waitMs)}`);
         }
-        const stuck = { ...state.stuck };
+        const stuck = { ...patch.stuck };
         for (const p of targets) {
           // checkedAt yang nggak maju = T3 nggak menjalankan probe (throttle / dilewati): backoff bertahap.
           const moved = checkedAtMs(limits[p.instanceId]) > before[p.instanceId];
-          stuck[p.instanceId] = moved ? 0 : (Number(stuck[p.instanceId]) || 0) + 1;
+          stuck[p.instanceId] = moved ? 0 : (Number(state.stuck?.[p.instanceId]) || 0) + 1;
           if (!moved) debug(`checkedAt ${p.instanceId} nggak maju setelah refresh (backoff ${fmtAge(backoffMs(stuck[p.instanceId]))})`);
         }
         patch.stuck = stuck;
@@ -361,6 +373,7 @@ async function main() {
         if (err instanceof T3ClosedError) {
           // T3 tertutup: idle, bukan kegagalan. Nggak ada cooldown, run berikutnya cek lagi (murah).
           ev.refreshSkip = 't3-closed';
+          t3Closed = true;
           debug(`refresh dilewati: ${describeError(err)}`);
         } else {
           // T3 hidup tapi refresh gagal: tetap kirim isi cache. `t` snapshot = waktu cek T3 terbaru,
@@ -376,35 +389,72 @@ async function main() {
       }
     }
 
+    if (targets.length === 0) {
+      // Sumber cadangan membuat angkanya segar, jadi T3 yang tertutup nggak selalu ketahuan dari refresh.
+      try { await findT3Origin(); } catch (err) { t3Closed = err instanceof T3ClosedError; }
+    } else {
+      // Akun provider bisa saja diganti di T3 selagi refresh berjalan: angka akun lama jangan ikut terbawa.
+      const latest = readAccounts();
+      const swapped = providers.filter(({ instanceId: id }) => latest[id] !== accounts[id]);
+      accounts = latest;
+      if (swapped.length > 0) {
+        memory = sameAccount(known, accounts);
+        const now = readCaches(swapped);
+        for (const { instanceId: id } of swapped) limits[id] = now[id];
+      }
+    }
+
     // Refresh T3 yang menggantung lama: CLI menunggu run berikutnya (saat itu T3 sedang jeda), supaya run ini
     // nggak melewati batas task 3 menit.
-    if (CLI_ENABLED && !NO_REFRESH && Date.now() - runStart < CLI_START_BUDGET_MS) {
-      const helped = pickCliTargets(providers, { checkedAt: (id) => checkedAtMs(limits[id]), accounts, state });
+    if (!NO_REFRESH && Date.now() - runStart < CLI_START_BUDGET_MS) {
+      const helped = pickCliTargets(providers, {
+        checkedAt: (id) => checkedAtMs(limits[id]),
+        // Akun yang nggak diketahui nggak pernah ditolong: angkanya bisa milik akun lain.
+        eligible: (p) => Boolean(accounts[p.instanceId]) && (p.driver === 'claudeAgent' ? CLAUDE_CLI_ENABLED
+          : p.driver === 'antigravity' && AGY_CLI_ENABLED && readAccount(p.instanceId) !== null),
+        // T3 sumber utama: selama terbuka, CLI baru ikut kalau angkanya sudah melewati jadwal refresh T3 sendiri.
+        minAge: (p) => (t3Closed ? CLI_INTERVAL_MS : Math.max(CLI_INTERVAL_MS, staleAfterMs(p))),
+        // Baca ulang: run manual bisa saja baru mengecek selagi run ini menunggu T3.
+        state: readState(STATE_FILE, providers),
+      });
       if (helped.length > 0) {
-        const cliStart = Date.now();
-        patch.cliAt = cliStart;
-        if (!DRY_RUN) writeState({ ...readState(STATE_FILE, providers), cliAt: cliStart });
-        try {
-          mergeUsable(limits, await readClaudeUsage(helped, { accounts }), providers);
-          ev.cli = 'ok';
-          patch.cliFail = 0;
-          log('angka Claude diambil dari Claude Code CLI (T3 tertutup atau cek T3 gagal)');
-        } catch (err) {
-          // Cadangan yang gagal nggak menggagalkan run: angka terakhir tetap dikirim dengan umur aslinya.
-          ev.cli = 'error';
-          patch.cliFail = (Number(state.cliFail) || 0) + 1;
-          const msg = `claude-cli: ${describeError(err)}`;
-          ev.err = ev.err ? `${ev.err} | ${msg}` : msg;
-          log(msg);
+        const stamp = Date.now();
+        patch.cliAtBy = Object.fromEntries(helped.map((p) => [p.instanceId, stamp]));
+        patch.cliFailBy = {};
+        if (!DRY_RUN) writeState(mergeState(readState(STATE_FILE, providers), { cliAtBy: patch.cliAtBy }));
+        const claude = helped.filter((p) => p.driver === 'claudeAgent');
+        const agy = helped.filter((p) => p.driver === 'antigravity');
+        // Satu proses CLI untuk semua akun Claude (CLI cuma login ke satu akun), satu per akun Antigravity.
+        const sources = [];
+        if (claude.length > 0) sources.push({ kind: 'cli', targets: claude, read: () => readClaudeUsage(claude, { accounts }) });
+        for (const p of agy) {
+          sources.push({ kind: 'agy', targets: [p],
+            read: async () => ({ [p.instanceId]: await readAgyUsage(p.instanceId, { account: accounts[p.instanceId] }) }) });
         }
-        ev.cliMs = Math.max(0, Date.now() - cliStart);
+        await Promise.all(sources.map(async ({ kind, targets: list, read }) => {
+          let got = {};
+          try {
+            got = await read();
+            mergeUsable(limits, got, providers);
+            ev[kind] ??= 'ok';
+            log(`angka ${list.filter((p) => got[p.instanceId]).map((p) => p.instanceId).join(', ')} diambil dari CLI resmi (T3 tertutup atau cek T3 gagal)`);
+          } catch (err) {
+            // Cadangan yang gagal nggak menggagalkan run: angka terakhir tetap dikirim dengan umur aslinya.
+            ev[kind] = 'error';
+            const msg = `${kind === 'cli' ? 'claude-cli' : 'agy-cli'}: ${describeError(err)}`;
+            ev.err = ev.err ? `${ev.err} | ${msg}` : msg;
+            log(msg);
+          }
+          for (const { instanceId: id } of list) patch.cliFailBy[id] = got[id] ? 0 : (Number(state.cliFailBy?.[id]) || 0) + 1;
+          ev[`${kind}Ms`] = Math.max(ev[`${kind}Ms`] ?? 0, Date.now() - stamp);
+        }));
       }
     }
 
     patch.last = rememberLimits(memory, limits, providers, accounts);
     limits = restoreCredits(limits, patch.last, providers, Date.now());
     const snap = buildSnapshot(limits, Date.now(), providers);
-    if (ev.refreshSkip === 't3-closed') snap.q = 1;
+    if (t3Closed) snap.q = 1;
     const hasAny = snap.c !== null || snap.g !== null || (Array.isArray(snap.p) && snap.p.length > 0);
     if (!hasAny) {
       // Jangan timpa snapshot bagus terakhir di endpoint dengan data kosong.
@@ -492,8 +542,7 @@ async function main() {
       const record = formatEvent({ ts: sec(Date.now()), ...ev });
       appendJsonl(EVENTS_FILE, record);
       // Baca ulang state supaya run manual & Task Scheduler yang bersamaan nggak saling menimpa.
-      const latest = readState(STATE_FILE, providers);
-      Object.assign(latest, patch);
+      const latest = mergeState(readState(STATE_FILE, providers), patch, accounts);
       latest.stats = updateStats(latest.stats, record, { putFailed });
       writeState(latest);
     }
@@ -511,7 +560,7 @@ function finiteNum(v) { return typeof v === 'number' && Number.isFinite(v) ? v :
 export function normalizeState(raw, providers = PROVIDERS) {
   if (!isPlainObject(raw)) return {};
   const out = {};
-  for (const k of ['refreshAt', 'sentAt', 'cliAt']) {
+  for (const k of ['refreshAt', 'sentAt']) {
     const n = finiteNum(raw[k]);
     if (n !== undefined && n > 0) out[k] = n;
   }
@@ -519,9 +568,7 @@ export function normalizeState(raw, providers = PROVIDERS) {
   if (typeof raw.histKey === 'string') out.histKey = raw.histKey;
   const fail = finiteNum(raw.refreshFail);
   out.refreshFail = fail !== undefined && fail > 0 ? Math.floor(fail) : 0;
-  const cliFail = finiteNum(raw.cliFail);
-  if (cliFail !== undefined && cliFail > 0) out.cliFail = Math.floor(cliFail);
-  for (const k of ['refreshAtBy', 'stuck']) {
+  for (const k of ['refreshAtBy', 'stuck', 'cliAtBy', 'cliFailBy']) {
     out[k] = {};
     if (!isPlainObject(raw[k])) continue;
     for (const [id, v] of Object.entries(raw[k])) {
@@ -533,6 +580,27 @@ export function normalizeState(raw, providers = PROVIDERS) {
   if (isPlainObject(raw.last)) {
     out.last = Object.fromEntries(Object.entries(raw.last)
       .filter(([, m]) => isPlainObject(m) && typeof m.driver === 'string' && isUsable(m.limits)));
+  }
+  return out;
+}
+
+// Gabungkan perubahan run ini (`patch`) ke state terbaru di disk. Run manual dan run terjadwal bisa bersamaan, jadi
+// waktu percobaan cuma boleh maju, hitungan gagal cuma ditimpa untuk provider yang disentuh run ini, dan angka
+// terakhir yang lebih baru menang (kecuali milik akun yang sudah diganti di T3).
+export function mergeState(latest, patch, accounts = {}, now = Date.now()) {
+  const out = { ...latest, ...patch };
+  if (latest.refreshAt > now) latest = { ...latest, refreshAt: 0 }; // jam sistem mundur
+  if (patch.refreshAt) out.refreshAt = Math.max(latest.refreshAt || 0, patch.refreshAt);
+  for (const k of ['refreshAtBy', 'cliAtBy', 'stuck', 'cliFailBy']) {
+    out[k] = { ...latest[k], ...patch[k] };
+    if (!k.endsWith('AtBy')) continue;
+    for (const [id, at] of Object.entries(latest[k] ?? {})) if (at <= now && at > out[k][id]) out[k][id] = at;
+  }
+  if (patch.last) {
+    out.last = { ...patch.last };
+    for (const [id, m] of Object.entries(sameAccount(freshMemory(latest.last, now), accounts))) {
+      if (!(checkedAtMs(patch.last[id]?.limits) >= checkedAtMs(m.limits))) out.last[id] = m;
+    }
   }
   return out;
 }
@@ -549,10 +617,11 @@ export function freshMemory(last, now = Date.now(), keepMs = KEEP_LIMITS_MS) {
     .filter(([, m]) => elapsedMs(now, checkedAtMs(m.limits)) < keepMs));
 }
 
-// Buang ingatan milik akun lain (akun provider itu diganti di T3), supaya kuotanya nggak tertukar.
+// Buang ingatan milik akun lain, supaya kuotanya nggak tertukar: akun provider itu diganti atau keluar di T3 (null).
+// Akun undefined = nggak bisa dipastikan sekarang (lihat cachedAccount), ingatannya tetap dipakai.
 export function sameAccount(last, accounts) {
   return Object.fromEntries(Object.entries(last ?? {})
-    .filter(([id, m]) => !m.acct || !accounts?.[id] || m.acct === accounts[id]));
+    .filter(([id, m]) => accounts?.[id] === undefined || (m.acct ?? null) === accounts[id]));
 }
 
 // Provider yang cache-nya kosong, atau lebih tua dari angka terakhir (yang bisa datang dari Claude CLI selagi T3
@@ -737,7 +806,8 @@ export function contentKey(snap, bucketSec = DEDUPE_RESET_BUCKET_SEC) {
     if ('x' in out) out.x = bucket(out.x);
     return out;
   };
-  const { t, ...rest } = snap; // eslint-disable-line no-unused-vars
+  // `q` (T3 tertutup) cuma penjelas untuk angka yang lama: cukup ikut kiriman berikutnya.
+  const { t, q, ...rest } = snap; // eslint-disable-line no-unused-vars
   for (const key of Object.keys(rest)) {
     rest[key] = Array.isArray(rest[key]) ? rest[key].map(norm) : norm(rest[key]);
   }
@@ -1112,6 +1182,9 @@ export function formatEvent(input, extraSecrets) {
     // Sumber cadangan Claude Code CLI: null = nggak dipakai di run ini.
     cli: input?.cli === 'ok' || input?.cli === 'error' ? input.cli : null,
     cliMs: msOrNull(input?.cliMs),
+    // Sama untuk `agy usage` (akun Antigravity yang sudah login lewat login.mjs).
+    agy: input?.agy === 'ok' || input?.agy === 'error' ? input.agy : null,
+    agyMs: msOrNull(input?.agyMs),
     putMs: Number.isFinite(input?.putMs) ? Math.max(0, Math.round(input.putMs)) : null,
     httpStatus: Number.isFinite(input?.httpStatus) ? Math.trunc(input.httpStatus) : null,
     bytes: Number.isFinite(input?.bytes) ? Math.max(0, Math.trunc(input.bytes)) : null,

@@ -3,7 +3,9 @@
 Tanggal riset: **14 Desember 2026**  
 Target perangkat: **Garmin Forerunner® 165 (versi non-music)**  
 SDK terpasang lokal: **Connect IQ SDK 9.2.0** (`connectiq-sdk-win-9.2.0-2026-06-09-92a1605b2`)  
-SDK terbaru online: **Connect IQ SDK 9.3.0** (rilis ~19–20 Oktober 2026 — [Get the SDK](https://developer.garmin.com/connect-iq/sdk), [Forum SDK 9.3.0](https://forums.garmin.com/developer/connect-iq/f/discussion/446575/sdk-what-else-is-new))
+> Dicek ulang 25 Des 2026: SDK terbaru di daftar unduhan resmi sekarang 9.3.1 (proyek ini tetap 9.2.0). Batas yang menentukan desain belum berubah di [docs resmi Background](https://developer.garmin.com/connect-iq/api-docs/Toybox/Background.html): temporal event minimal 5 menit, data `Background.exit` ±8 KB.
+
+SDK terbaru online saat riset awal: **Connect IQ SDK 9.3.0** (rilis ~19–20 Oktober 2026 — [Get the SDK](https://developer.garmin.com/connect-iq/sdk), [Forum SDK 9.3.0](https://forums.garmin.com/developer/connect-iq/f/discussion/446575/sdk-what-else-is-new))
 
 > Catatan verifikasi: Riset ini menggabungkan dokumentasi resmi (`developer.garmin.com`), file konfigurasi & dokumentasi resmi bawaan SDK 9.2.0 + profil device `fr165` di mesin lokal, serta laporan praktisi di Garmin Developer Forums dan repositori GitHub open-source. Di bawah ini setiap klaim diberi label sumber (`[Resmi]`, `[Profil Device Lokal]`, atau `[Komunitas]`) dan hal yang belum bisa dipastikan tanpa uji di jam fisik ditandai terus terang.
 

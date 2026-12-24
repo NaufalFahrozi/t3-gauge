@@ -190,9 +190,8 @@ export function summarizeEvents(lines, sinceSec, nowSec = Math.floor(Date.now() 
   let refreshOk = 0;
   let refreshErr = 0;
   let t3Closed = 0;
-  // Fallback source: Claude Code CLI (events with `cli`).
-  const cli = { ok: 0, err: 0 };
-  const cliMs = [];
+  // Fallback sources: Claude Code CLI (events with `cli`) and Antigravity CLI (`agy`).
+  const fallback = { cli: { ok: 0, err: 0, ms: [] }, agy: { ok: 0, err: 0, ms: [] } };
   let refreshMsSum = 0;
   let refreshMsCount = 0;
   let refreshMsMax = null;
@@ -246,9 +245,11 @@ export function summarizeEvents(lines, sinceSec, nowSec = Math.floor(Date.now() 
     }
 
     if (ev.refreshSkip === 't3-closed') t3Closed += 1;
-    if (ev.cli === 'ok') cli.ok += 1;
-    else if (ev.cli === 'error') cli.err += 1;
-    if (Number.isFinite(ev.cliMs) && ev.cliMs >= 0) cliMs.push(ev.cliMs);
+    for (const [kind, f] of Object.entries(fallback)) {
+      if (ev[kind] === 'ok') f.ok += 1;
+      else if (ev[kind] === 'error') f.err += 1;
+      if (Number.isFinite(ev[`${kind}Ms`]) && ev[`${kind}Ms`] >= 0) f.ms.push(ev[`${kind}Ms`]);
+    }
     if (ev.refreshed === true || typeof ev.refreshOk === 'boolean') {
       refreshAttempts += 1;
       if (ev.refreshOk === true) refreshOk += 1;
@@ -300,7 +301,7 @@ export function summarizeEvents(lines, sinceSec, nowSec = Math.floor(Date.now() 
       maxMs: refreshMsMax,
       parts: Object.fromEntries(Object.entries(parts).map(([k, list]) => [k, avgMax(list, 'Ms')])),
     },
-    cli: { ...cli, ...avgMax(cliMs, 'Ms') },
+    ...Object.fromEntries(Object.entries(fallback).map(([kind, { ms, ...n }]) => [kind, { ...n, ...avgMax(ms, 'Ms') }])),
     cacheAge: Object.fromEntries(Object.entries(cacheAge).map(([k, list]) => [k, avgMax(list, 'Sec')])),
     put: {
       attempts: putAttempts,
@@ -841,8 +842,9 @@ export function formatHealthReport(report) {
       if (w.refresh.t3Closed > 0) {
         lines.push(`  T3 closed   : ${w.refresh.t3Closed} run(s) idle (T3 not running, refresh skipped; not an error)`);
       }
-      if (w.cli?.ok > 0 || w.cli?.err > 0) {
-        lines.push(`  Claude CLI  : ${w.cli.ok} ok / ${w.cli.err} err as fallback source (avg ${w.cli.avgMs ?? 'N/A'} ms, max ${w.cli.maxMs ?? 'N/A'} ms)`);
+      for (const [label, f] of [['Claude CLI', w.cli], ['agy CLI', w.agy]]) {
+        if (!(f?.ok > 0 || f?.err > 0)) continue;
+        lines.push(`  ${label.padEnd(12)}: ${f.ok} ok / ${f.err} err as fallback source (avg ${f.avgMs ?? 'N/A'} ms, max ${f.maxMs ?? 'N/A'} ms)`);
       }
 
       const rp = w.refresh.parts;

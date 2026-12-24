@@ -211,15 +211,20 @@ module Alerts {
             if (had && p == -1) {
                 return reset > 0 ? WEEK_MARK : WEEK_NONE;
             }
-            return (had && (reset <= 0 || (reset - p).abs() < WEEK_SAME_SEC)) ? WEEK_NONE : WEEK_ALERT;
+            // Tanpa waktu reset, window-nya masih sama selama reset yang diperingatkan belum lewat.
+            var same = had && (reset > 0 ? (reset - p).abs() < WEEK_SAME_SEC : p > now);
+            return same ? WEEK_NONE : WEEK_ALERT;
         }
         if (!had) {
             return WEEK_NONE;
         }
-        if ((p > 0 && p <= now) || (pw >= 0 && pw < 50)) {
+        // p == -1: waktu resetnya baru diketahui setelah lewat.
+        if ((p > 0 && p <= now) || (pw >= 0 && pw < 50) || (p == -1 && pw < 0 && reset > 0 && reset <= now)) {
             return WEEK_BACK;
         }
-        return pw >= 0 ? WEEK_FORGET : WEEK_NONE;
+        // Sisa sedikit di bawah ambang (mis. 100 -> 99) di window yang sama bukan window baru: jejaknya disimpan
+        // supaya nggak memicu peringatan kedua.
+        return (pw >= 0 && p > 0 && reset - p >= WEEK_SAME_SEC) ? WEEK_FORGET : WEEK_NONE;
     }
 
     //! Limit mingguan satu provider; true kalau state berubah (notifikasi tampil atau jejak diperbarui).
@@ -276,6 +281,14 @@ module Alerts {
             return false;
         }
         state.remove(key);
+        // Sesi 5 jam yang ikut reset sudah tercakup di notifikasi ini: jangan kirim "5h reset" lagi 5 menit kemudian.
+        var trail = [id, fam];
+        for (var i = 0; i < trail.size(); i++) {
+            var p5 = state.get(trail[i]);
+            if (p5 instanceof Number && (((p5 as Number) > 0 && (p5 as Number) <= now) || (ps >= 0 && ps < 50))) {
+                state.remove(trail[i]);
+            }
+        }
         Diag.recordNotif(fam, 5, pw);
         return true;
     }

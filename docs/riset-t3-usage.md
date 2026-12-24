@@ -174,7 +174,7 @@ Pertanyaannya: bisa nggak kuota tetap segar waktu T3 ditutup, cuma lewat CLI res
 
 ### Claude: bisa, dipakai mulai v0.8.0
 
-`claude -p "/usage" --safe-mode --tools= --strict-mcp-config --no-session-persistence --output-format stream-json --verbose` (Claude Code 2.1.358) mengeluarkan satu baris `assistant` dengan `usage_report.rate_limits.limits[]`: `kind` (`session`, `weekly_all`, ...), `percent`, `resets_at`. Bentuk `usage_report` tercatat di dokumentasi Agent SDK sebagai fitur eksperimental, jadi parser-nya menolak apa pun yang bentuknya berubah (jatuh ke angka terakhir, bukan menebak).
+`claude -p "/usage" --safe-mode --tools= --strict-mcp-config --no-session-persistence --output-format stream-json --verbose` (Claude Code 2.1.358) mengeluarkan satu baris `assistant` dengan `usage_report.rate_limits.limits[]`: `kind` (`session`, `weekly_all`, ...), `percent`, `resets_at`. `usage_report` ada sejak Agent SDK 0.3.273 dan masih berstatus eksperimental ([changelog](https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md)); sejak 0.3.277 isinya cuma baris dari jawaban server yang baru, dan kosong kalau pengambilannya gagal. Karena bisa berubah, parser-nya menolak apa pun yang bentuknya berubah (jatuh ke angka terakhir, bukan menebak).
 
 | Yang diukur | Hasil |
 |---|---|
@@ -188,6 +188,26 @@ Pertanyaannya: bisa nggak kuota tetap segar waktu T3 ditutup, cuma lewat CLI res
 - Efek samping: nggak ada transkrip sesi baru. CLI tetap menulis catatan internalnya sendiri di `~/.claude`, sama seperti waktu dipakai biasa.
 - Statusline juga membawa `rate_limits`, tapi baru terisi setelah ada respons model (memakan kuota) dan butuh mengubah setelan global. Nggak dipakai.
 
-### Antigravity: belum bisa
+### Antigravity: bisa, setelah login sekali per akun
 
-`agy usage --json` ada, tapi `agy` di luar T3 belum login (`Please sign in to view account usage`). T3 menyimpan login tiap akun di profilnya sendiri lalu menyalin token ke home sementara waktu mengecek; meniru cara itu berarti menyalin token, jadi nggak dikerjakan. Jalan resminya: login `agy` sekali per akun di home terpisah, dan itu keputusan pemilik akun. Selama belum ada, akun Gemini memakai angka terakhir dari T3, redup setelah 30 menit dengan keterangan `T3 closed`.
+Kesimpulan awal ("belum bisa") salah: yang kurang cuma login di folder sendiri, dan `agy` punya perintah resminya.
+
+- [Rilis resmi antigravity-cli](https://github.com/google-antigravity/antigravity-cli/releases): `agy usage` (`--json`) ada sejak 1.5.22; `agy login` (`--no-browser`, `--status`) dan `agy logout` sejak 1.5.28. Versi terbaru waktu dicek: 1.6.4 (24 Des 2026), sama dengan yang dibawa T3, jadi binary T3 dijalankan apa adanya dan nggak perlu memasang yang lain.
+- Dokumentasi resmi mendukung pemakaian dari skrip: [headless](https://antigravity.google/docs/cli/headless/) ("Headless mode uses your cached credentials") dan [reference](https://antigravity.google/docs/cli/reference/) (`agy usage --json`).
+- Satu akun = satu home: `HOME`/`USERPROFILE` diarahkan ke `~/.t3-gauge/agy/<instanceId>` dan `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, supaya login disimpan di folder itu, bukan di keyring Windows yang dipakai bersama. T3 memakai cara yang sama untuk banyak akun ([t3code#55951](https://github.com/pingdotgg/t3code/pull/55951)); dukungan multi-akun bawaan `agy` masih [permintaan terbuka](https://github.com/google-antigravity/antigravity-cli/issues/1695).
+- Isolasi diuji di folder kosong (1.6.4): `agy login --status` dan `agy usage --json` menjawab "not signed in" dalam 0,7-1,5 dtk, sedangkan `~/.gemini`, daftar kredensial Windows, dan login T3 nggak berubah. Tiga cek berturut-turut nggak menambah file.
+- `node pusher/login.mjs --account <nama>` memanggil `agy login` resmi di folder itu, lalu mencocokkan akunnya dengan T3 (hash email, atau waktu reset mingguan kalau email nggak tersedia). Tanpa kecocokan, folder itu nggak dipakai. Tiap cek berikutnya dicocokkan lagi.
+- Parser menolak status selain `SUCCESS`, pecahan di luar 0-1, dan output tanpa window Gemini. Window yang sisanya nggak diketahui dilewati, bukan dianggap 0% atau 100%.
+
+**Belum dibuktikan dengan akun asli.** Yang sudah diuji: `agy` asli dalam keadaan belum login, dan alur pusher lengkap dengan `agy` tiruan berisi angka contoh.
+
+### Risiko menurut ketentuan Antigravity
+
+[Antigravity Terms](https://antigravity.google/terms) bagian 6 (dibaca 25 Des 2026; halamannya nggak mencantumkan tanggal):
+
+- **Diizinkan:** "using the Antigravity CLI in headless mode". Itu yang dipakai di sini.
+- **Dilarang:** memakai kredensial (misalnya token OAuth) di luar runtime resmi, mengakali runtime, dan membagi atau menggabungkan kuota beberapa pengguna. Di sini token nggak dibaca, API nggak dipanggil langsung, dan akun nggak dirotasi: `agy usage` cuma membaca kuota.
+- **Nggak diatur tegas:** satu orang dengan beberapa akun. Ada laporan pihak ketiga (belum terverifikasi) bahwa beberapa akun aktif di satu komputer bisa terlihat seperti rotasi kuota. Risiko itu sudah ada sejak akun-akunnya dipakai di T3; cek tambahan tiap 5 menit saat T3 tertutup nggak menghilangkannya.
+- **Akibat kalau dianggap melanggar:** akses Antigravity bisa ditangguhkan, bisa banding. Menurut ketentuan itu akun Google-nya nggak ikut terdampak.
+
+`AGY_CLI=off` di `pusher/.env` mematikan jalur ini.

@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
-  accountKey, childEnv, parseUsageReport, pickCliTargets, readClaudeUsage, CLI_INTERVAL_MS, CLI_MAX_BACKOFF_MS,
+  accountKey, cachedAccount, childEnv, parseUsageReport, pickCliTargets, readClaudeUsage, CLI_INTERVAL_MS, CLI_MAX_BACKOFF_MS,
 } from './claude-cli.mjs';
 
 const NOW = Date.parse('2026-12-25T01:00:00Z');
@@ -35,23 +38,27 @@ test('parseUsageReport returns null instead of guessing when the report has no u
   assert.equal(parseUsageReport('{"usage_report": broken', NOW), null);
   assert.equal(parseUsageReport(report([]), NOW), null);
   assert.equal(parseUsageReport(report([{ kind: 'session', percent: null }]), NOW), null);
+  assert.equal('resetsAt' in parseUsageReport(report([{ kind: 'session', percent: 100, resets_at: 0 }]), NOW).windows[0], false);
   // Jendela sesi yang belum mulai: persen ada, waktu reset belum ada.
   assert.deepEqual(parseUsageReport(report([{ kind: 'session', percent: 0, resets_at: null }]), NOW).windows,
     [{ id: 'five_hour', kind: 'session', windowDurationMins: 300, usedPercent: 0 }]);
 });
 
-test('pickCliTargets only helps Claude providers whose best numbers are already 5 minutes old', () => {
-  const accounts = { claudeAgent: A, antigravity: B };
-  const pick = (ageMs, state = {}, acc = accounts) => pickCliTargets([claude, gemini], {
-    checkedAt: () => NOW - ageMs, accounts: acc, state, now: NOW,
+test('pickCliTargets only helps eligible providers whose best numbers are old, with a pause per provider', () => {
+  const pick = (ageMs, state = {}, eligible = (p) => p === claude) => pickCliTargets([claude, gemini], {
+    checkedAt: () => NOW - ageMs, eligible, state, now: NOW,
   }).map((p) => p.instanceId);
+  const both = () => true;
   assert.deepEqual(pick(CLI_INTERVAL_MS - 1000), [], 'T3 is keeping it fresh');
   assert.deepEqual(pick(CLI_INTERVAL_MS), ['claudeAgent']);
-  assert.deepEqual(pick(CLI_INTERVAL_MS, {}, {}), [], 'unknown account is never helped');
-  assert.deepEqual(pick(3600_000, { cliAt: NOW - 60_000 }), [], 'at most one check per interval');
-  assert.deepEqual(pick(3600_000, { cliAt: NOW + 60_000 }), ['claudeAgent'], 'clock moved back');
-  assert.deepEqual(pick(3600_000, { cliAt: NOW - CLI_INTERVAL_MS, cliFail: 2 }), [], 'failures back off');
-  assert.deepEqual(pick(3600_000, { cliAt: NOW - CLI_MAX_BACKOFF_MS, cliFail: 50 }), ['claudeAgent'], 'backoff is capped');
+  assert.deepEqual(pick(CLI_INTERVAL_MS, {}, () => false), []);
+  assert.deepEqual(pickCliTargets([claude, gemini], { checkedAt: () => NOW - 300_000, eligible: both, state: {}, now: NOW,
+    minAge: (p) => (p === gemini ? 320_000 : CLI_INTERVAL_MS) }), [claude], 'T3 still gets the first try');
+  assert.deepEqual(pick(3600_000, { cliAtBy: { claudeAgent: NOW - 60_000 } }, both), ['antigravity'], 'one account never holds back another');
+  assert.deepEqual(pick(3600_000, { cliAtBy: { claudeAgent: NOW - 60_000 } }), [], 'at most one check per interval');
+  assert.deepEqual(pick(3600_000, { cliAtBy: { claudeAgent: NOW + 60_000 } }), ['claudeAgent'], 'clock moved back');
+  assert.deepEqual(pick(3600_000, { cliAtBy: { claudeAgent: NOW - CLI_INTERVAL_MS }, cliFailBy: { claudeAgent: 2 } }), [], 'failures back off');
+  assert.deepEqual(pick(3600_000, { cliAtBy: { claudeAgent: NOW - CLI_MAX_BACKOFF_MS }, cliFailBy: { claudeAgent: 50 } }), ['claudeAgent'], 'backoff is capped');
 });
 
 function fakeCli(emails, output = report(LIMITS)) {
@@ -93,4 +100,22 @@ test('childEnv keeps pusher secrets and session overrides away from the CLI', ()
     CLAUDE_CODE_ENTRYPOINT: 'x', ANTHROPIC_API_KEY: 'k', CLAUDE_CONFIG_DIR: 'd',
   });
   assert.deepEqual(env, { PATH: 'p', USERPROFILE: 'u', DISABLE_AUTOUPDATER: '1' });
+});
+
+test('cachedAccount tells "cannot tell right now" apart from "signed in as nobody we know"', () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3g-acct-'));
+  const read = (body) => {
+    writeFileSync(join(dir, 'x.json'), body);
+    return cachedAccount(dir, 'x');
+  };
+  try {
+    assert.equal(cachedAccount(dir, 'missing'), undefined);
+    assert.equal(read('{"auth":'), undefined);
+    assert.equal(read('{"auth":{"status":"unknown"}}'), undefined, 'a failed T3 check keeps the known account');
+    assert.equal(read('{"auth":{"status":"authenticated","email":"a@example.com"}}'), A);
+    assert.equal(read('{"auth":{"status":"authenticated"}}'), null);
+    assert.equal(read('{"auth":{"status":"unauthenticated"}}'), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

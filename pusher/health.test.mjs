@@ -334,7 +334,7 @@ test('health describeError keeps the cause of "fetch failed" and redacts it', ()
 test('summarizeEvents counts T3-closed idle runs separately from refresh errors', () => {
   const sum = summarizeEvents([
     { ts: 1797324900, action: 'skipped', refreshed: false, refreshOk: null, refreshSkip: 't3-closed', err: null },
-    { ts: 1797324960, action: 'skipped', refreshed: false, refreshOk: null, refreshSkip: 't3-closed', cli: 'ok', cliMs: 4200, err: null },
+    { ts: 1797324960, action: 'skipped', refreshed: false, refreshOk: null, refreshSkip: 't3-closed', cli: 'ok', cliMs: 4200, agy: 'error', agyMs: 900, err: null },
     { ts: 1797325020, action: 'sent', refreshed: true, refreshOk: true, refreshMs: 1500, err: null },
   ], 0, 1797325030);
   assert.equal(sum.refresh.t3Closed, 2);
@@ -349,6 +349,7 @@ test('summarizeEvents counts T3-closed idle runs separately from refresh errors'
   assert.match(text, /T3 closed\s+: 2 run/);
   assert.match(text, /2 t3-closed/);
   assert.match(text, /Claude CLI  : 1 ok \/ 0 err as fallback source \(avg 4200 ms/);
+  assert.match(text, /agy CLI     : 0 ok \/ 1 err as fallback source \(avg 900 ms/);
 });
 
 test('health.mjs tolerates a state.json that is valid JSON but not an object', () => {

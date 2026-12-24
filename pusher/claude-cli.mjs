@@ -9,8 +9,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// Jarak minimum antar-cek, sekaligus umur angka T3 yang dianggap perlu ditolong. Sama dengan polling jam.
-export const CLI_INTERVAL_MS = 5 * 60 * 1000;
+// Jarak minimum antar-cek sumber cadangan (Claude maupun Antigravity), sekaligus umur angka yang dianggap perlu
+// ditolong. Sama dengan polling jam (5 menit), dikurangi 20 dtk: pusher jalan tiap menit, jadi tepat 300 dtk sering
+// meleset sedikit dan jadi 6 menit.
+export const CLI_INTERVAL_MS = 280 * 1000;
 export const CLI_MAX_BACKOFF_MS = 60 * 60 * 1000;
 // Longgar karena saat laptop sibuk (kompilasi + simulator) cek yang biasanya 3,5 dtk pernah butuh 17 dtk.
 const AUTH_TIMEOUT_MS = 15 * 1000;
@@ -42,6 +44,13 @@ export function childEnv(env = process.env) {
   return out;
 }
 
+// Waktu dari CLI -> ISO, atau null. Cuma string: Date.parse(0) di V8 = tahun 2000, yang di jam terbaca "sudah reset".
+// Epoch 0 = jendela yang belum mulai.
+export function isoTime(v) {
+  const ms = typeof v === 'string' ? Date.parse(v) : NaN;
+  return ms > 0 ? new Date(ms).toISOString() : null;
+}
+
 // Ambil `usage_report.rate_limits.limits[]` dari output stream-json. null = nggak ada angka yang bisa dipercaya.
 export function parseUsageReport(ndjson, now = Date.now()) {
   for (const line of String(ndjson).split('\n')) {
@@ -54,7 +63,8 @@ export function parseUsageReport(ndjson, now = Date.now()) {
       const shape = Object.hasOwn(WINDOWS, l?.kind) ? WINDOWS[l.kind] : null;
       if (!shape || !Number.isFinite(l.percent) || windows.some((w) => w.id === shape.id)) continue;
       const w = { ...shape, usedPercent: Math.min(100, Math.max(0, l.percent)) };
-      if (Number.isFinite(Date.parse(l.resets_at))) w.resetsAt = new Date(Date.parse(l.resets_at)).toISOString();
+      const resetsAt = isoTime(l.resets_at);
+      if (resetsAt) w.resetsAt = resetsAt;
       windows.push(w);
     }
     if (windows.length > 0) return { checkedAt: new Date(now).toISOString(), windows };
@@ -68,24 +78,30 @@ export function accountKey(email) {
   return createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 16);
 }
 
+// Akun provider menurut cache T3. undefined = cache nggak bisa memastikan (rusak, atau cek T3 gagal: status "unknown"
+// tanpa email), jadi akun yang terakhir diketahui masih berlaku. null = T3 yakin statusnya tapi nggak ada email
+// (keluar, atau masuk dengan cara lain): akun lama nggak boleh dianggap masih sama.
 export function cachedAccount(cachesDir, instanceId) {
+  let auth;
   try {
-    return accountKey(JSON.parse(readFileSync(join(cachesDir, `${instanceId}.json`), 'utf8')).auth?.email);
+    auth = JSON.parse(readFileSync(join(cachesDir, `${instanceId}.json`), 'utf8')).auth;
   } catch {
-    return null;
+    return undefined;
   }
+  return accountKey(auth?.email) ?? (auth?.status && auth.status !== 'unknown' ? null : undefined);
 }
 
-// Provider yang angkanya perlu ditolong sekarang: Claude, akunnya diketahui, dan angka terbaiknya sudah basi.
-export function pickCliTargets(providers, { checkedAt, accounts, state, now = Date.now() }) {
-  const fails = Math.max(0, Number(state?.cliFail) || 0);
-  const wait = Math.min(CLI_MAX_BACKOFF_MS, CLI_INTERVAL_MS * 2 ** Math.min(fails, 8));
-  const since = now - (Number(state?.cliAt) || 0);
-  if (since >= 0 && since < wait) return [];
+// Provider yang angkanya perlu ditolong sumber cadangan sekarang: punya sumbernya (`eligible`), angka terbaiknya sudah
+// basi, dan jeda provider itu lewat. Jeda dihitung per provider supaya satu akun yang gagal nggak menahan yang lain.
+export function pickCliTargets(providers, { checkedAt, eligible, state, now = Date.now(), minAge = () => CLI_INTERVAL_MS }) {
   return providers.filter((p) => {
-    if (p.driver !== 'claudeAgent' || !accounts?.[p.instanceId]) return false;
-    const age = now - checkedAt(p.instanceId);
-    return age < 0 || age >= CLI_INTERVAL_MS;
+    const id = p.instanceId;
+    const fails = Math.max(0, Number(state?.cliFailBy?.[id]) || 0);
+    const wait = Math.min(CLI_MAX_BACKOFF_MS, CLI_INTERVAL_MS * 2 ** Math.min(fails, 8));
+    const since = now - (Number(state?.cliAtBy?.[id]) || 0);
+    if (since >= 0 && since < wait) return false;
+    const age = now - checkedAt(id);
+    return (age < 0 || age >= minAge(p)) && eligible(p);
   });
 }
 

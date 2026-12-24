@@ -134,7 +134,7 @@ Open the glance or touch and hold the watch face for the full breakdown—both *
 
 </details>
 
-**When the weekly limit is what stops you**, the watch says so instead of showing a full 5-hour ring. Accounts that only have a weekly limit get a single ring. And if T3 Code is closed, Claude stays current through its own CLI while the others dim with their age.
+**When the weekly limit is what stops you**, the watch says so instead of showing a full 5-hour ring. Accounts that only have a weekly limit get a single ring. And if T3 Code is closed, Claude stays current through its own CLI (Gemini too, after a one-time sign-in per account) while the others dim with their age.
 
 | Weekly limit used up · weekly-only | Detail · paused | Glance · weekly | T3 Code closed |
 |:---:|:---:|:---:|:---:|
@@ -199,7 +199,7 @@ Measured on a real **Garmin Forerunner 165** (`fw 29.52`, Connect IQ `5.2.0`, ru
 | **Watch face extra fetches** | `0` | Reads app's private v3 complication (`shared/Quota.mc`) |
 | **Snapshot payload** | `~450 B` PUT (3 providers) | Single Redis key (`≤ 2 KB`); piggybacked diagnostics header `≤ 240 B` |
 | **Monthly cloud usage** | `~56K / 500K` Redis cmds | Free tier on Vercel + Upstash ([math](docs/kuota-layanan.md)) |
-| **Automated tests** | `204` tests passing | `70` Node + `59` endpoint + `75` Connect IQ Run No Evil (`18` app + `28` Caliber + `29` Halo) |
+| **Automated tests** | `236` tests passing | `94` Node + `59` endpoint + `83` Connect IQ Run No Evil (`22` app + `30` Caliber + `31` Halo) |
 
 ---
 
@@ -207,7 +207,7 @@ Measured on a real **Garmin Forerunner 165** (`fw 29.52`, Connect IQ `5.2.0`, ru
 
 - **Garmin Forerunner 165** (`fr165`, non-Music; the Music model uses a separate device ID).
 - **Phone** with Bluetooth on and **Garmin Connect** running (on iOS, don't force-close it from the app switcher).
-- **Windows laptop** running **T3 Code** with Claude and/or Antigravity signed in. Optional: the **Claude Code CLI** signed in to the same Claude account, to keep Claude current while T3 Code is closed.
+- **Windows laptop** running **T3 Code** with Claude and/or Antigravity signed in. Optional, to stay current while T3 Code is closed: the **Claude Code CLI** signed in to the same Claude account, and a one-time `node pusher/login.mjs` per Gemini account.
 - **Node.js 22+**, **Connect IQ SDK 9.2** with a developer key (`.der` outside the repo), and a free **Vercel + Upstash Redis** account.
 
 ---
@@ -227,6 +227,8 @@ Measured on a real **Garmin Forerunner 165** (`fw 29.52`, Connect IQ `5.2.0`, ru
    ```
 
    Remove the task anytime with `pusher\scheduler\unregister-task.ps1`.
+
+   Optional, for Gemini while T3 Code is closed: `node pusher/login.mjs` lists your Antigravity accounts, and `node pusher/login.mjs --account <name>` opens Google sign-in once for that account through the official `agy` CLI. Read the [risks and limits](docs/riset-t3-usage.md#6-sumber-cadangan-tanpa-t3-dicek-25-des-2026) first (Indonesian).
 
 3. **Build Watch App &amp; Watch Faces.**
    Sideloaded apps have no settings screen in Garmin Connect, so `SNAPSHOT_URL` and `READ_TOKEN` are compiled into the app from `watch/.env`. Copy `watch/.env.example` to `watch/.env`, add `SNAPSHOT_URL`, `READ_TOKEN`, and `CIQ_DEV_KEY` (optional: `NOTIFY=0` to disable alerts by default), then build the `.prg` files with the **same developer key** (required so the watch faces can read the app's private complication). Build only the faces you want:

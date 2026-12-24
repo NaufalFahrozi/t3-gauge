@@ -13,7 +13,7 @@ import {
   buildSnapshot, formatEvent, redact, updateStats, appendJsonl, contentKey, describeError, readState, normalizeState,
   elapsedMs, backoffMs, pickRefreshTargets, fetchWithRetry, canConnect, openRpc, T3ClosedError, historyRecord, pct,
   staleAfterMs, refreshRequest, reconcileStuck, mergeUsable, waitForCacheAdvance, discoverProviders, familyOf, sanitizeName,
-  freshMemory, restoreLimits, rememberLimits, restoreCredits, sameAccount,
+  freshMemory, restoreLimits, rememberLimits, restoreCredits, sameAccount, mergeState,
 } from './push.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -134,6 +134,8 @@ test('formatEvent produces exact structured schema, redacts secrets, and truncat
     'waitMs',
     'cli',
     'cliMs',
+    'agy',
+    'agyMs',
     'putMs',
     'httpStatus',
     'bytes',
@@ -885,6 +887,39 @@ test('restoreLimits prefers a newer remembered reading over an older T3 cache, n
 
 test('sameAccount drops limits remembered for an account that was swapped in T3', () => {
   const last = { a: { acct: 'one' }, b: { acct: 'two' }, old: {} };
-  assert.deepEqual(Object.keys(sameAccount(last, { a: 'one', b: 'other', old: 'x' })), ['a', 'old']);
+  assert.deepEqual(Object.keys(sameAccount(last, { a: 'one', b: 'other', old: 'x' })), ['a'], 'and nothing whose account was never known');
   assert.deepEqual(Object.keys(sameAccount(last, {})), ['a', 'b', 'old']);
+});
+
+test('mergeState keeps the other run\'s newer work when a manual and a scheduled run overlap', () => {
+  const now = Date.parse('2026-12-25T01:00:00Z');
+  const mem = (min, acct) => ({ driver: 'claudeAgent', acct, limits: { checkedAt: new Date(now - min * 60_000).toISOString(), windows: [{ id: 'five_hour', usedPercent: min }] } });
+  const latest = {
+    refreshAt: now - 5, sentAt: 7, stuck: { a: 0, b: 2 }, cliFailBy: { b: 1 },
+    refreshAtBy: { a: now - 5, b: now - 90 }, cliAtBy: { a: now + 60_000 },
+    last: { a: mem(1, 'A'), b: mem(9, 'B'), c: mem(1, 'OLD'), d: mem(60 * 25, 'D') },
+  };
+  const out = mergeState(latest, {
+    refreshAt: now - 50, refreshAtBy: { a: now - 50, b: now - 50 }, stuck: { b: 0 }, cliAtBy: { a: now - 10 },
+    last: { a: mem(4, 'A'), b: mem(2, 'B'), c: mem(3, 'NEW') },
+  }, { a: 'A', b: 'B', c: 'NEW', d: 'D' }, now);
+  assert.equal(out.refreshAt, now - 5);
+  assert.deepEqual(out.refreshAtBy, { a: now - 5, b: now - 50 });
+  assert.deepEqual(out.cliAtBy, { a: now - 10 }, 'a stamp from the future (clock moved back) never wins');
+  assert.deepEqual(out.stuck, { a: 0, b: 0 }, 'only touched providers change');
+  assert.deepEqual(out.cliFailBy, { b: 1 });
+  assert.equal(out.sentAt, 7);
+  assert.deepEqual(Object.fromEntries(Object.entries(out.last).map(([k, m]) => [k, [m.acct, m.limits.windows[0].usedPercent]])),
+    { a: ['A', 1], b: ['B', 2], c: ['NEW', 3] }, 'newest reading wins, never from a swapped account, nothing older than a day');
+});
+
+test('contentKey ignores q, so T3 closing alone does not trigger an upload', () => {
+  const snap = { v: 1, t: 1, c: { k: 1, s: [1, 0], w: [2, 0] }, g: null };
+  assert.equal(contentKey({ ...snap, q: 1 }), contentKey(snap));
+});
+
+test('sameAccount drops remembered limits once T3 reports a sign-out, and never hands them to the next account', () => {
+  const last = { a: { acct: 'A' }, b: { limits: {} } };
+  assert.deepEqual(sameAccount(last, { a: null, b: 'B' }), {}, 'signed out, or remembered without an account');
+  assert.deepEqual(Object.keys(sameAccount(last, { a: undefined, b: null })), ['a', 'b'], 'T3 cannot tell right now');
 });

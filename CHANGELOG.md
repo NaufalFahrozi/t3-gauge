@@ -4,18 +4,19 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [0.8.0] - 2026-12-25
 
-The watch now tells you about the limit that actually stops you, and Claude numbers keep updating while T3 Code is closed.
+The watch now tells you about the limit that actually stops you, and numbers can keep updating while T3 Code is closed: Claude right away, Gemini after a one-time sign-in per account.
 
 ### Weekly limits
 - **A used-up weekly limit is no longer hidden behind a full 5-hour ring.** When an account's weekly quota hits 0% left, the overview shows `7d 0% left` with its reset day and time, the 5-hour ring and bar turn grey, the detail page says `Paused by weekly limit`, the glance shows `0%` with the weekly countdown, and both watch faces show `0` with their weekly-critical mark.
 - **Accounts that only report a weekly limit** (no 5-hour window) show a single ring or bar with the weekly percentage instead of `--`, on the overview, glance, detail page, slot picker and both watch faces.
 - **New notifications:** weekly limit used up, and weekly limit reset. Weekly-only accounts also alert at your `Alert at` level. 5-hour alerts stay silent while the weekly limit blocks the account anyway.
 
-### Claude without T3 Code
+### Without T3 Code
 - T3 Code stays the primary source. When it is closed, or its Claude check fails for 5 minutes, the pusher asks the official Claude Code CLI for its `/usage` report (`pusher/claude-cli.mjs`), at most every 5 minutes. The report is answered by the CLI itself: 0 turns, 0 tokens. Measured on the author's laptop: about 3.5 s, 3.2 s of CPU time and 200 MB peak memory per check.
 - The CLI account must match the account T3 Code reports for that provider (compared as a hash, before and after the check); otherwise the numbers are not used. The pusher never reads credentials, and the CLI runs with `--safe-mode` (no hooks, plugins or MCP servers) and without saving a session.
-- Antigravity has no equivalent yet: outside T3 Code its CLI is not signed in, so Gemini accounts keep their last numbers, dimmed and labelled `T3 closed` with their age.
-- `CLAUDE_CLI=off` turns the fallback off, `CLAUDE_BIN` points to another CLI path, and `--t3-closed` simulates a closed T3 Code for testing.
+- **Antigravity (opt-in):** `node pusher/login.mjs --account <name>` runs the official `agy login` once in a private folder for that account (`~/.t3-gauge/agy`), checks that it is the same account T3 Code shows, and from then on the pusher can ask `agy usage --json` when T3 Code is closed (`pusher/agy-cli.mjs`). It never touches `~/.gemini`, the Windows credential store or T3 Code's own logins. Tested with a signed-out `agy` and with sample output; **not yet proven with a real signed-in account**. Until you sign in, Gemini accounts keep their last T3 Code numbers, dimmed and labelled `T3 closed` with their age.
+- Each account has its own check interval and backoff, so one failing account never delays another. An account swapped in T3 Code drops the old account's numbers.
+- `CLAUDE_CLI=off` / `AGY_CLI=off` turn a fallback off, `CLAUDE_BIN` / `AGY_BIN` point to another CLI path, and `--t3-closed` simulates a closed T3 Code for testing.
 
 ### Fixed
 - Providers no longer vanish from the watch (shifting the slots) when a T3 Code check fails briefly: the last known limits are kept for up to 24 hours with their real check time, so they still turn stale after 30 minutes.
@@ -25,7 +26,7 @@ The watch now tells you about the limit that actually stops you, and Claude numb
 - The footer says `T3 closed` for a stale provider even when another provider is still fresh (snapshot field `q`).
 
 ### Diagnostics
-- `/api/diag` and `health.mjs` recognize the weekly notifications (`l`, `b`); `health.mjs` also reports how often the Claude CLI fallback ran and how long it took.
+- `/api/diag` and `health.mjs` recognize the weekly notifications (`l`, `b`); `health.mjs` also reports how often the Claude and `agy` fallbacks ran and how long they took.
 
 ## [0.7.1] - 2026-12-19
 

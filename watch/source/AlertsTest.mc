@@ -15,9 +15,14 @@ function test_alerts_weekStep(logger as Logger) as Boolean {
     ok = ok && Alerts.weekStep(r, 0, now + 600000, 100, now) == Alerts.WEEK_BACK     // kuota kembali
         && Alerts.weekStep(now - 5, -1, 0, 100, now) == Alerts.WEEK_BACK     // waktunya lewat, data belum baru
         && Alerts.weekStep(r, -1, 0, 100, now) == Alerts.WEEK_NONE           // data hilang sebentar: bukan reset
-        && Alerts.weekStep(r, 60, r + 600000, 100, now) == Alerts.WEEK_FORGET;
+        && Alerts.weekStep(r, 60, r + 600000, 100, now) == Alerts.WEEK_FORGET
+        && Alerts.weekStep(r, 99, r, 100, now) == Alerts.WEEK_NONE           // 100 -> 99 di window yang sama
+        && Alerts.weekStep(r, 100, 0, 100, now) == Alerts.WEEK_NONE          // waktu reset hilang sebentar
+        && Alerts.weekStep(now - 5, 100, 0, 100, now) == Alerts.WEEK_ALERT;  // window lama sudah lewat
     return ok && Alerts.weekStep(-1, 100, r, 100, now) == Alerts.WEEK_MARK
         && Alerts.weekStep(-1, 100, 0, 100, now) == Alerts.WEEK_NONE
+        && Alerts.weekStep(-1, -1, now - 5, 100, now) == Alerts.WEEK_BACK
+        && Alerts.weekStep(-1, -1, 0, 100, now) == Alerts.WEEK_NONE
         && Alerts.weekStep(null, 0, r, 100, now) == Alerts.WEEK_NONE;
 }
 

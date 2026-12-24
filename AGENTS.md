@@ -34,7 +34,8 @@ node pusher/push.mjs --dry-run --verbose        # snapshot asli ke pusher/out/ (
 node pusher/health.mjs                          # laporan kesehatan end-to-end (pusher + /api/diag + USB logs)
 node pusher/sample-snapshot.mjs                 # snapshot contoh untuk simulator/screenshot
 node pusher/dev-server.mjs                      # server lokal untuk simulator
-node pusher/push.mjs --t3-closed --dry-run      # simulasi T3 tertutup (sumber Claude CLI)
+node pusher/push.mjs --t3-closed --dry-run      # simulasi T3 tertutup (sumber CLI resmi)
+node pusher/login.mjs                           # status login Gemini tanpa T3 (login: --account <nama>)
 # build watch: isi watch/.env (lihat .env.example; CIQ_DEV_KEY = developer key .der di LUAR repo)
 node watch/build.mjs            # -> watch/bin/T3Gauge.prg (monkeyc -d fr165 -w -l 2; opsi --profile untuk -k)
 node watch/build.mjs --run      # build + monkeydo ke simulator yang sudah terbuka (simulator.exe di folder bin SDK)
@@ -97,7 +98,7 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 - Dari audit data jam & pusher: provider hilang dari snapshot tiap cek T3 gagal sebentar (Claude pernah 3 jam), reset credit kedip-kedip (149x dalam 48 jam), akun yang mingguannya habis tetap tampil "5h 100% left" (19 jam), akun yang cuma punya limit mingguan tampil `--`.
 - Pusher: `state.last` mengingat angka terakhir (24 jam, umur asli tetap) + sidik akun; `claude-cli.mjs` = sumber cadangan Claude lewat `claude -p /usage --safe-mode` resmi (0 token, ±3,5 dtk, maks tiap 5 menit) kalau T3 tertutup / cek T3 gagal, cuma kalau akun CLI = akun di T3. Snapshot `q:1` = T3 tertutup. Tes: `--t3-closed` / `SIMULATE_T3_CLOSED=1`.
 - Jam: `shared/Usable.mc` (`weekRules`): mingguan habis/satu-satunya jadi angka utama di app, glance, dan watch face; 5h yang terblokir digambar **abu** (hijau redup tetap khusus data lama); notifikasi limit mingguan habis & reset (`nk` `l`/`b`).
-- **Antigravity belum bisa tanpa T3**: `agy` di luar T3 belum login, dan menyalin token T3 dilarang. Karena itu versinya `v0.8.0`, bukan `v1.0.0` (syarat Nopal: semua angka tetap jalan saat T3 ditutup). Jangan jalankan `agy` dengan home default (menulis ke `~/.gemini`).
+- **Gemini tanpa T3 (siap, belum terbukti dengan akun asli)**: `agy-cli.mjs` + `login.mjs`; `agy usage --json` resmi di home terpisah per akun `~/.t3-gauge/agy/<instanceId>` (di luar repo). Sudah diuji: `agy` asli tanpa login + alur penuh dengan `agy` tiruan. Agent **nggak boleh** menjalankan loginnya, menyalin token, atau memakai folder kredensial T3. Jangan jalankan `agy` dengan home default (menulis ke `~/.gemini`). Dasar resmi & risiko Terms: `docs/riset-t3-usage.md` §6. `v1.0.0` menunggu bukti ini (syarat Nopal: semua angka tetap jalan saat T3 ditutup).
 
-**Menunggu keputusan Nopal:** tag/GitHub Release `v0.8.0`; login `agy` sekali per akun di home terpisah supaya Gemini juga segar tanpa T3 (jalan ke `v1.0.0`).
+**Menunggu keputusan Nopal:** tag/GitHub Release `v0.8.0`; login sekali per akun Gemini (`node pusher/login.mjs --account <nama>`, Nopal yang memilih akun di browser), lalu buktikan saat T3 tertutup -> `v1.0.0`.
 **Langkah berikutnya (opsional):** Pantau `Drain` baterai (`health.mjs`); opsional pindah region `sin1`; uninstall `CompSpike` lewat jam/Garmin Express kalau masih tampil.

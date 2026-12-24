@@ -194,7 +194,8 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
         // mingguan yang lebih genting. Mulai 70% terpakai (sisa <= 30%), waktu reset ditambahkan.
         var full = Store.fullest(prov);
         var pf = Store.pct(full);
-        var head = (pf >= 70) ? full : (week ? w : s);
+        // Mingguan yang habis selalu jadi angka utama; waktu reset di sebelahnya milik window yang sama.
+        var head = week ? w : (pf >= 70 ? full : s);
         var ph = Store.pct(head);
         var x = barX + barW + 6;
         if (stale) {
@@ -208,8 +209,8 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
         var pt = Store.pctText(head);
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, y, _pctFont, pt, vc);
-        if (!stale && pf >= 70) {
-            var rt = Store.resetShort(full);
+        if (!stale && ph >= 70) {
+            var rt = Store.resetShort(head);
             if (rt.length() > 0) {
                 var rx = x + dc.getTextWidthInPixels(pt, _pctFont) + 4;
                 resetIcon(dc, rx + 6, y, color);
