@@ -15,7 +15,7 @@ import Toybox.Time;
 //!   nf         jumlah notifikasi yang ditampilkan
 //!   nk/nt      notifikasi terakhir: "<provider c/g><jenis a/r/w><persen>" (mis. "ca93") / waktunya.
 //!              Jenis: a = peringatan ambang 5h, r = reset 5h ("Ready to use"), w = reset 5h tapi 7d
-//!              masih >= 90%, l = peringatan limit mingguan, b = reset mingguan (sejak 0.8.0).
+//!              masih >= 90%, l = peringatan limit mingguan, b = reset mingguan (sejak 1.0.0).
 //!              Persen = persen TERPAKAI window itu (menu Diagnostics menampilkannya sebagai
 //!              sisa); dihilangkan kalau nggak diketahui (-1).
 //!   bs         jumlah background yang melewati request karena HP terputus (BLE skip)
@@ -42,7 +42,7 @@ import Toybox.Time;
 //! kalau file itu sudah dibuat (SDK docs Core_Topics/Debugging; `node watch/logs.mjs --enable`).
 (:background :glance)
 module Diag {
-    const APP_VERSION = "0.8.0";
+    const APP_VERSION = "1.0.0";
     const MAX_EV = 16;
     const MAX_EC = 10;
     //! Anggaran header X-T3G-Diag (server menolak > 256 byte; sisa 16 byte untuk jaga-jaga).

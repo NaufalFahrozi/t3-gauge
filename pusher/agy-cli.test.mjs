@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { accountFromLog, accountHome, agyBinary, agyEnv, parseAgyUsage, readAccount, readAgyUsage } from './agy-cli.mjs';
 import { accountKey } from './claude-cli.mjs';
-import { findAccount, verifyAccount } from './login.mjs';
+import { findAccount, removeBrowserProfile, verifyAccount } from './login.mjs';
 
 const NOW = Date.parse('2026-12-25T01:00:00Z');
 const A = accountKey('a@example.com');
@@ -98,6 +98,21 @@ test('readAgyUsage only returns numbers for the account that was verified at log
     await assert.rejects(read(A, async () => { rmSync(join(home, 'account.json')); return usage(BUCKETS); }), /berubah saat dicek/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('login: the browser profile that agy login leaves behind is removed, the agy login itself is kept', () => {
+  const home = mkdtempSync(join(tmpdir(), 't3g-login-'));
+  try {
+    assert.equal(removeBrowserProfile(home), true, 'nothing to remove');
+    mkdirSync(join(home, 'AppData', 'Roaming', 'browser'), { recursive: true });
+    writeFileSync(join(home, 'AppData', 'Roaming', 'browser', 'cookies.sqlite'), 'x');
+    mkdirSync(join(home, '.gemini'));
+    writeFileSync(join(home, 'account.json'), '{}');
+    assert.equal(removeBrowserProfile(home), true);
+    assert.deepEqual(readdirSync(home).sort(), ['.gemini', 'account.json']);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });
 

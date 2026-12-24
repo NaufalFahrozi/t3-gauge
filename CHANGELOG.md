@@ -2,7 +2,7 @@
 
 All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.8.0] - 2026-12-25
+## [1.0.0] - 2026-12-25
 
 The watch now tells you about the limit that actually stops you, and numbers can keep updating while T3 Code is closed: Claude right away, Gemini after a one-time sign-in per account.
 
@@ -14,7 +14,7 @@ The watch now tells you about the limit that actually stops you, and numbers can
 ### Without T3 Code
 - T3 Code stays the primary source. When it is closed, or its Claude check fails for 5 minutes, the pusher asks the official Claude Code CLI for its `/usage` report (`pusher/claude-cli.mjs`), at most every 5 minutes. The report is answered by the CLI itself: 0 turns, 0 tokens. Measured on the author's laptop: about 3.5 s, 3.2 s of CPU time and 200 MB peak memory per check.
 - The CLI account must match the account T3 Code reports for that provider (compared as a hash, before and after the check); otherwise the numbers are not used. The pusher never reads credentials, and the CLI runs with `--safe-mode` (no hooks, plugins or MCP servers) and without saving a session.
-- **Antigravity (opt-in):** `node pusher/login.mjs --account <name>` runs the official `agy login` once in a private folder for that account (`~/.t3-gauge/agy`), checks that it is the same account T3 Code shows, and from then on the pusher can ask `agy usage --json` when T3 Code is closed (`pusher/agy-cli.mjs`). It never touches `~/.gemini`, the Windows credential store or T3 Code's own logins. Tested with a signed-out `agy` and with sample output; **not yet proven with a real signed-in account**. Until you sign in, Gemini accounts keep their last T3 Code numbers, dimmed and labelled `T3 closed` with their age.
+- **Antigravity (opt-in):** `node pusher/login.mjs --account <name>` runs the official `agy login` once in a private folder for that account (`~/.t3-gauge/agy`), checks that it is the same account T3 Code shows, and from then on the pusher can ask `agy usage --json` when T3 Code is closed (`pusher/agy-cli.mjs`). It never touches `~/.gemini`, the Windows credential store or T3 Code's own logins. Verified with two real accounts: same reset times as T3 Code, percentages within 1 point, about 3.6 s per check, and no changes to the other logins. The browser profile that the sign-in leaves behind is deleted automatically. Until you sign in, Gemini accounts keep their last T3 Code numbers, dimmed and labelled `T3 closed` with their age.
 - Each account has its own check interval and backoff, so one failing account never delays another. An account swapped in T3 Code drops the old account's numbers.
 - `CLAUDE_CLI=off` / `AGY_CLI=off` turn a fallback off, `CLAUDE_BIN` / `AGY_BIN` point to another CLI path, and `--t3-closed` simulates a closed T3 Code for testing.
 

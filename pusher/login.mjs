@@ -9,7 +9,7 @@
 // yang dipilih di browser sama dengan akun provider itu di T3. Login T3, ~/.gemini, dan keyring nggak disentuh.
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,11 +43,42 @@ function privateDir(dir) {
   execFileSync('icacls', [dir, '/inheritance:r', '/grant:r', `${userInfo().username}:(OI)(CI)F`], { stdio: 'ignore', windowsHide: true });
 }
 
+// `agy login` membuka browser dengan home akun ini, jadi browser membuat profil baru di <home>/AppData, lengkap dengan
+// sesi Google-nya. Pusher nggak membutuhkannya. Diganti nama dulu: Windows menolak itu selama browsernya masih terbuka,
+// jadi profil yang sedang dipakai nggak pernah terhapus sebagian. false = masih dipakai.
+export function removeBrowserProfile(home) {
+  const dir = join(home, 'AppData');
+  const trash = join(home, 'AppData.hapus');
+  try {
+    if (existsSync(dir)) {
+      rmSync(trash, { recursive: true, force: true });
+      renameSync(dir, trash);
+    }
+    rmSync(trash, { recursive: true, force: true, maxRetries: 3 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function removeBrowserProfileSoon(home, waitMs = 120_000) {
+  if (removeBrowserProfile(home)) return true;
+  console.log('Tutup jendela browser yang dipakai login tadi (profil sementaranya mau dihapus)...');
+  for (const end = Date.now() + waitMs; Date.now() < end;) {
+    await new Promise((r) => setTimeout(r, 2000));
+    if (removeBrowserProfile(home)) return true;
+  }
+  console.log('Browsernya masih terbuka. Setelah ditutup, jalankan: node pusher/login.mjs');
+  return false;
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const wanted = argv.includes('--account') ? argv[argv.indexOf('--account') + 1] : null;
   const providers = discoverProviders(CACHES).filter((p) => p.driver === 'antigravity');
   if (!wanted) {
+    // Sisa profil browser dari login yang jendelanya belum ditutup waktu itu.
+    for (const p of providers) removeBrowserProfile(accountHome(p.instanceId));
     console.log('Akun Antigravity di T3:');
     for (const p of providers) console.log(`  ${p.name.padEnd(16)} ${readAccount(p.instanceId) ? 'siap, tetap segar tanpa T3' : `belum login -> node pusher/login.mjs --account ${arg(p.name)}`}`);
     return;
@@ -66,8 +97,12 @@ async function main() {
   rmSync(join(home, 'account.json'), { force: true });
   if (argv.includes('--reset')) agy(['logout']);
   console.log(`Pilih akun ${p.name} di browser yang terbuka.`);
-  if (agy(['login']) !== 0) throw new Error('login belum selesai, ulangi perintah yang sama');
+  if (agy(['login']) !== 0) {
+    await removeBrowserProfileSoon(home, 0);
+    throw new Error('login belum selesai, ulangi perintah yang sama');
+  }
 
+  await removeBrowserProfileSoon(home);
   const got = await readAgyHome(home, { bin });
   let t3Limits = null;
   try { t3Limits = JSON.parse(readFileSync(join(CACHES, `${p.instanceId}.json`), 'utf8')).usageLimits; } catch {}

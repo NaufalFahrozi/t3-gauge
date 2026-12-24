@@ -199,7 +199,7 @@ Measured on a real **Garmin Forerunner 165** (`fw 29.52`, Connect IQ `5.2.0`, ru
 | **Watch face extra fetches** | `0` | Reads app's private v3 complication (`shared/Quota.mc`) |
 | **Snapshot payload** | `~450 B` PUT (3 providers) | Single Redis key (`≤ 2 KB`); piggybacked diagnostics header `≤ 240 B` |
 | **Monthly cloud usage** | `~56K / 500K` Redis cmds | Free tier on Vercel + Upstash ([math](docs/kuota-layanan.md)) |
-| **Automated tests** | `236` tests passing | `94` Node + `59` endpoint + `83` Connect IQ Run No Evil (`22` app + `30` Caliber + `31` Halo) |
+| **Automated tests** | `237` tests passing | `95` Node + `59` endpoint + `83` Connect IQ Run No Evil (`22` app + `30` Caliber + `31` Halo) |
 
 ---
 

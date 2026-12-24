@@ -94,13 +94,13 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 
 **`v0.7.0`–`v0.7.1` (19 Des):** multi-provider otomatis (`p[]`), picker `Left/Right slot` di jam, payload complication **v3**, watch face diganti nama jadi **Caliber** & **Halo** (UUID tetap). Keputusan Nopal: beda keluarga = logo murni; dua akun satu keluarga = tag **4 karakter** dari nickname provider.
 
-**25 Des 2026 — `v0.8.0` (limit yang benar-benar menghentikan + Claude tanpa T3):**
+**25 Des 2026 — `v1.0.0` (limit yang benar-benar menghentikan + Claude tanpa T3):**
 - Dari audit data jam & pusher: provider hilang dari snapshot tiap cek T3 gagal sebentar (Claude pernah 3 jam), reset credit kedip-kedip (149x dalam 48 jam), akun yang mingguannya habis tetap tampil "5h 100% left" (19 jam), akun yang cuma punya limit mingguan tampil `--`.
 - Pusher: `state.last` mengingat angka terakhir (24 jam, umur asli tetap) + sidik akun; `claude-cli.mjs` = sumber cadangan Claude lewat `claude -p /usage --safe-mode` resmi (0 token, ±3,5 dtk, maks tiap 5 menit) kalau T3 tertutup / cek T3 gagal, cuma kalau akun CLI = akun di T3. Snapshot `q:1` = T3 tertutup. Tes: `--t3-closed` / `SIMULATE_T3_CLOSED=1`.
 - Jam: `shared/Usable.mc` (`weekRules`): mingguan habis/satu-satunya jadi angka utama di app, glance, dan watch face; 5h yang terblokir digambar **abu** (hijau redup tetap khusus data lama); notifikasi limit mingguan habis & reset (`nk` `l`/`b`).
-- **Gemini tanpa T3 (siap, belum terbukti dengan akun asli)**: `agy-cli.mjs` + `login.mjs`; `agy usage --json` resmi di home terpisah per akun `~/.t3-gauge/agy/<instanceId>` (di luar repo). Sudah diuji: `agy` asli tanpa login + alur penuh dengan `agy` tiruan. Agent **nggak boleh** menjalankan loginnya, menyalin token, atau memakai folder kredensial T3. Jangan jalankan `agy` dengan home default (menulis ke `~/.gemini`). Dasar resmi & risiko Terms: `docs/riset-t3-usage.md` §6. `v1.0.0` menunggu bukti ini (syarat Nopal: semua angka tetap jalan saat T3 ditutup).
+- **Gemini tanpa T3**: `agy-cli.mjs` + `login.mjs`; `agy usage --json` resmi di home terpisah per akun `~/.t3-gauge/agy/<instanceId>` (di luar repo). Terbukti dengan dua akun asli (Nopal login 25 Des); T3 tertutupnya masih simulasi. Agent nggak boleh menyalin token, memilih akun, atau memakai folder kredensial T3. Jangan jalankan `agy` dengan home default (menulis ke `~/.gemini`). Dasar resmi & risiko Terms: `docs/riset-t3-usage.md` §6.
 
-- PRG `v0.8.0` tersalin ke jam 25 Des 03:07 WITA (Caliber & Halo nggak perlu dipasang ulang). Belum terbukti di jam: baru terpasang setelah USB dicabut; cek `Watch : v0.8.0` di `health.mjs`.
+- PRG `v1.0.0` tersalin ke jam 25 Des (Caliber & Halo nggak perlu dipasang ulang). Baru terpasang setelah USB dicabut; cek `Watch : v1.0.0` di `health.mjs`.
 
-**Menunggu keputusan Nopal:** tag/GitHub Release `v0.8.0`; login sekali per akun Gemini (`node pusher/login.mjs --account <nama>`, Nopal yang memilih akun di browser), lalu buktikan saat T3 tertutup -> `v1.0.0`.
+**Menunggu keputusan Nopal:** tag/GitHub Release `v1.0.0`.
 **Langkah berikutnya (opsional):** Pantau `Drain` baterai (`health.mjs`); opsional pindah region `sin1`; uninstall `CompSpike` lewat jam/Garmin Express kalau masih tampil.

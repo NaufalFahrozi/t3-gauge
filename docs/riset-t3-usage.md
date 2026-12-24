@@ -172,7 +172,7 @@ Alasan: jam nggak bisa bicara ke laptop langsung, `makeWebRequest` lewat HP **wa
 
 Pertanyaannya: bisa nggak kuota tetap segar waktu T3 ditutup, cuma lewat CLI resmi, tanpa menyentuh token atau setelan?
 
-### Claude: bisa, dipakai mulai v0.8.0
+### Claude: bisa, dipakai mulai v1.0.0
 
 `claude -p "/usage" --safe-mode --tools= --strict-mcp-config --no-session-persistence --output-format stream-json --verbose` (Claude Code 2.1.358) mengeluarkan satu baris `assistant` dengan `usage_report.rate_limits.limits[]`: `kind` (`session`, `weekly_all`, ...), `percent`, `resets_at`. `usage_report` ada sejak Agent SDK 0.3.273 dan masih berstatus eksperimental ([changelog](https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md)); sejak 0.3.277 isinya cuma baris dari jawaban server yang baru, dan kosong kalau pengambilannya gagal. Karena bisa berubah, parser-nya menolak apa pun yang bentuknya berubah (jatuh ke angka terakhir, bukan menebak).
 
@@ -199,7 +199,9 @@ Kesimpulan awal ("belum bisa") salah: yang kurang cuma login di folder sendiri, 
 - `node pusher/login.mjs --account <nama>` memanggil `agy login` resmi di folder itu, lalu mencocokkan akunnya dengan T3 (hash email, atau waktu reset mingguan kalau email nggak tersedia). Tanpa kecocokan, folder itu nggak dipakai. Tiap cek berikutnya dicocokkan lagi.
 - Parser menolak status selain `SUCCESS`, pecahan di luar 0-1, dan output tanpa window Gemini. Window yang sisanya nggak diketahui dilewati, bukan dianggap 0% atau 100%.
 
-**Belum dibuktikan dengan akun asli.** Yang sudah diuji: `agy` asli dalam keadaan belum login, dan alur pusher lengkap dengan `agy` tiruan berisi angka contoh.
+- `agy login` membuka browser dengan home yang sudah dialihkan, jadi browser membuat profil baru (60-120 MB, berisi sesi Google) di folder akun itu. `login.mjs` menghapusnya begitu browsernya ditutup; `agy usage` tetap jalan tanpanya.
+
+**Terbukti dengan dua akun asli (25 Des 2026):** waktu reset sama persis dengan T3, selisih persen di bawah 1 poin, email di log cocok dengan akun di T3, dan `~/.gemini` serta daftar kredensial Windows nggak berubah. Satu cek ±3,6 dtk, dan ukuran folder tetap (±1 MB) setelah dipanggil berulang. Alur penuh sampai endpoint diuji dengan T3 yang **disimulasikan** tertutup (`--t3-closed`, cache dibekukan): Claude dan kedua akun Gemini segar bersamaan dalam 5 dtk.
 
 ### Risiko menurut ketentuan Antigravity
 

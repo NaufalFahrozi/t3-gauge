@@ -411,7 +411,7 @@ Nopal suka sekali Cermin, minta review lagi dan minta HR pakai **gelombang jantu
 
 Keputusan: **E3** (mayoritas) dengan ambang detak Hydrogen (1 di bawah 75, jadi saat istirahat tetap satu detak bersih seperti maunya Opus) dan kepala 2 px / ekor 1,2 px; merah eksklusif kuota; label 12 px; titik mingguan r=3,5; angka 3 digit 21 px + tilde superscript; halo jarum 3 px; yang diredupkan saat tertimpa jarum cuma bar/gelombang (angka tetap terang). Cincin halus subdial **dipertahankan** (Neon/Hydrogen memujinya, hanya Opus yang mau membuang).
 
-## Putaran 8 (v0.8.0): limit yang benar-benar menghentikan (25 Des 2026)
+## Putaran 8 (v1.0.0): limit yang benar-benar menghentikan (25 Des 2026)
 
 Pemicunya data asli: satu akun mingguannya habis selama 19 jam, tapi jam tetap menulis "5h 100% left". Akun lain yang cuma punya limit mingguan tampil sebagai `--`.
 

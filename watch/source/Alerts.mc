@@ -16,7 +16,7 @@ import Toybox.Time.Gregorian;
 //! notifikasi nggak ikut termuat di glance. Helper format waktu di sini juga dipakai app penuh
 //! (app memuat semua kode).
 //!
-//! Sejak v0.8.0 limit mingguan juga diberi tahu: sekali saat habis (atau, untuk akun yang cuma punya limit
+//! Sejak v1.0.0 limit mingguan juga diberi tahu: sekali saat habis (atau, untuk akun yang cuma punya limit
 //! mingguan, saat melewati ambang), dan sekali saat bisa dipakai lagi. Selama mingguan habis, notifikasi
 //! 5 jam provider itu diam karena kuotanya toh nggak bisa dipakai.
 //!
