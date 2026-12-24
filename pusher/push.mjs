@@ -85,6 +85,12 @@ const ASYNC_WAIT_BUDGET_MS = 60 * 1000;
 const FRESH_ESCALATE_AFTER = 2;
 // Reset waktu dibulatkan segini (detik) HANYA untuk kunci dedupe; nilai yang dikirim tetap apa adanya.
 const DEDUPE_RESET_BUCKET_SEC = 300;
+// Angka terakhir yang bagus per provider diingat selama ini. Cek T3 yang gagal sebentar (laptop offline, probe
+// error) menulis cache tanpa window; tanpa ingatan ini provider itu hilang dari snapshot dan slot di jam bergeser.
+// Umur datanya tetap jujur: `k` = waktu cek asli, jadi jam menampilkannya redup setelah 30 menit.
+const KEEP_LIMITS_MS = 24 * 3600 * 1000;
+// Reset credit cuma ikut di sebagian respons T3; nilai terakhir dipakai ulang selama ini.
+const KEEP_CREDITS_MS = 6 * 3600 * 1000;
 const HEARTBEAT_MS = Number(process.env.HEARTBEAT_SEC || 600) * 1000;
 const OUT_FILE = process.env.SNAPSHOT_FILE || join(HERE, 'out', 'snapshot.json');
 const EVENTS_FILE = process.env.EVENTS_FILE || join(HERE, 'out', 'events.jsonl');
@@ -151,8 +157,9 @@ export function resolveProviders(env = process.env) {
 // `resolveProviders` kalau folder kosong). Provider dengan status disabled atau warning tanpa window
 // dilewati supaya nggak buang refresh T3. `CLAUDE_INSTANCE_ID` & `GEMINI_INSTANCE_ID` menentukan mana
 // yang diprioritaskan di slot legacy `c`/`g` (dan di urutan awal `p`). Opsional `PROVIDERS=id1,id2`
-// untuk menyaring daftar secara eksplisit.
-export function discoverProviders(cachesDir = join(T3_HOME, 'caches'), env = process.env) {
+// untuk menyaring daftar secara eksplisit. `known` = ingatan rememberLimits: provider yang belum lama ini punya
+// angka tetap ikut walau cache-nya sekarang kosong/rusak (kecuali dimatikan di T3 atau filenya hilang).
+export function discoverProviders(cachesDir = join(T3_HOME, 'caches'), env = process.env, known = {}) {
   const claudeId = String(env.CLAUDE_INSTANCE_ID || '').trim() || 'claudeAgent';
   const geminiId = String(env.GEMINI_INSTANCE_ID || '').trim() || 'antigravity';
   const allowRaw = String(env.PROVIDERS || '').trim();
@@ -171,9 +178,15 @@ export function discoverProviders(cachesDir = join(T3_HOME, 'caches'), env = pro
     try {
       raw = JSON.parse(readFileSync(join(cachesDir, file), 'utf8'));
     } catch {
+      raw = null; // sedang ditulis T3 / rusak
+    }
+    if (!isPlainObject(raw)) {
+      const id = file.slice(0, -'.json'.length);
+      if (Object.hasOwn(known, id) && (!allow || allow.includes(id))) {
+        found.push(providerSpec(id, known[id].driver, known[id].name, null));
+      }
       continue;
     }
-    if (!isPlainObject(raw)) continue;
     const id = typeof raw.instanceId === 'string' ? raw.instanceId.trim() : '';
     const driver = typeof raw.driver === 'string' ? raw.driver.trim() : '';
     if (!id || id.length > 32 || !driver) continue;
@@ -181,9 +194,8 @@ export function discoverProviders(cachesDir = join(T3_HOME, 'caches'), env = pro
     if (raw.enabled === false || raw.status === 'disabled') continue;
 
     const ul = raw.usageLimits;
-    const hasWindows = isPlainObject(ul) && !ul.unavailable && Array.isArray(ul.windows) && ul.windows.length > 0;
     const readyKnown = raw.status === 'ready' && LIMIT_DRIVERS.has(driver);
-    if (!hasWindows && !readyKnown && !allow) continue;
+    if (!isUsable(ul) && !readyKnown && !allow && !Object.hasOwn(known, id)) continue;
 
     found.push(providerSpec(id, driver, raw.displayName, null));
   }
@@ -252,15 +264,16 @@ async function main() {
     bytes: null,
     err: null,
   };
-  const providers = discoverProviders(join(T3_HOME, 'caches'), process.env);
   const runStart = Date.now();
+  const memory = freshMemory(readState(STATE_FILE).last, runStart);
+  const providers = discoverProviders(join(T3_HOME, 'caches'), process.env, memory);
   let putFailed = false;
   // Perubahan state yang harus dimasukkan ke state.json di akhir run (digabung dengan state terbaru).
   const patch = {};
   const state = readState(STATE_FILE, providers);
 
   try {
-    let limits = readCaches(providers);
+    let limits = restoreLimits(readCaches(providers), memory, providers);
     const checked = providers.map((p) => checkedAtMs(limits[p.instanceId]));
     const incomplete = checked.some((ms) => ms === 0);
     const age = Date.now() - Math.min(...checked);
@@ -346,6 +359,8 @@ async function main() {
       }
     }
 
+    patch.last = rememberLimits(memory, limits, providers);
+    limits = restoreCredits(limits, patch.last, providers, Date.now());
     const snap = buildSnapshot(limits, Date.now(), providers);
     const hasAny = snap.c !== null || snap.g !== null || (Array.isArray(snap.p) && snap.p.length > 0);
     if (!hasAny) {
@@ -470,6 +485,65 @@ export function normalizeState(raw, providers = PROVIDERS) {
     }
   }
   if (isPlainObject(raw.stats)) out.stats = raw.stats;
+  if (isPlainObject(raw.last)) {
+    out.last = Object.fromEntries(Object.entries(raw.last)
+      .filter(([, m]) => isPlainObject(m) && typeof m.driver === 'string' && isUsable(m.limits)));
+  }
+  return out;
+}
+
+// ---------- ingatan angka terakhir (state.last) ----------
+
+function isUsable(ul) {
+  return isPlainObject(ul) && !ul.unavailable && Array.isArray(ul.windows) && ul.windows.length > 0;
+}
+
+// Buang ingatan yang terlalu tua (atau waktunya nggak masuk akal).
+export function freshMemory(last, now = Date.now(), keepMs = KEEP_LIMITS_MS) {
+  return Object.fromEntries(Object.entries(last ?? {})
+    .filter(([, m]) => elapsedMs(now, checkedAtMs(m.limits)) < keepMs));
+}
+
+// Provider yang cache-nya sekarang kosong memakai angka terakhirnya, lengkap dengan checkedAt aslinya.
+export function restoreLimits(limits, last, providers = PROVIDERS) {
+  const out = { ...limits };
+  for (const { instanceId: id } of providers) {
+    if (!isUsable(out[id]) && last?.[id]) out[id] = last[id].limits;
+  }
+  return out;
+}
+
+// Ingatan baru: angka terakhir tiap provider + reset credit terakhir yang pernah dilaporkan (credits, creditsAt).
+export function rememberLimits(last, limits, providers = PROVIDERS) {
+  const out = { ...last };
+  for (const p of providers) {
+    const ul = limits[p.instanceId];
+    if (!isUsable(ul)) continue;
+    const prev = out[p.instanceId];
+    const m = { driver: p.driver, name: p.name, limits: { checkedAt: ul.checkedAt, windows: ul.windows } };
+    if (Number.isFinite(ul.resetCredits?.availableCount)) {
+      m.credits = ul.resetCredits;
+      m.creditsAt = checkedAtMs(ul);
+    } else if (prev?.credits) {
+      m.credits = prev.credits;
+      m.creditsAt = prev.creditsAt;
+    }
+    out[p.instanceId] = m;
+  }
+  return out;
+}
+
+// T3 cuma menyertakan resetCredits di sebagian respons: isi dari ingatan selama belum tua dan belum kedaluwarsa.
+export function restoreCredits(limits, last, providers = PROVIDERS, now = Date.now(), keepMs = KEEP_CREDITS_MS) {
+  const out = { ...limits };
+  for (const { instanceId: id } of providers) {
+    const m = last?.[id];
+    if (!isUsable(out[id]) || !m?.credits || Number.isFinite(out[id].resetCredits?.availableCount)) continue;
+    const expires = Date.parse(m.credits.nextExpiresAt ?? '');
+    if (elapsedMs(now, m.creditsAt) < keepMs && !(expires <= now)) {
+      out[id] = { ...out[id], resetCredits: m.credits };
+    }
+  }
   return out;
 }
 
@@ -559,8 +633,7 @@ export function reconcileStuck(limits, state, providers = PROVIDERS) {
 export function mergeUsable(limits, incoming, providers = PROVIDERS) {
   for (const p of providers) {
     const f = incoming?.[p.instanceId];
-    const usable = f && !f.unavailable && Array.isArray(f.windows) && f.windows.length > 0;
-    if (usable && checkedAtMs(f) >= checkedAtMs(limits[p.instanceId])) limits[p.instanceId] = f;
+    if (isUsable(f) && checkedAtMs(f) >= checkedAtMs(limits[p.instanceId])) limits[p.instanceId] = f;
   }
   return limits;
 }

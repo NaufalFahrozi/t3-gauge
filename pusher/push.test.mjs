@@ -13,6 +13,7 @@ import {
   buildSnapshot, formatEvent, redact, updateStats, appendJsonl, contentKey, describeError, readState, normalizeState,
   elapsedMs, backoffMs, pickRefreshTargets, fetchWithRetry, canConnect, openRpc, T3ClosedError, historyRecord, pct,
   staleAfterMs, refreshRequest, reconcileStuck, mergeUsable, waitForCacheAdvance, discoverProviders, familyOf, sanitizeName,
+  freshMemory, restoreLimits, rememberLimits, restoreCredits,
 } from './push.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -805,4 +806,68 @@ test('buildSnapshot and contentKey handle multi-provider p[] including generic k
   assert.equal(contentKey(snap1), contentKey(snap2));
   snap2.p[2].s[0] = 19;
   assert.notEqual(contentKey(snap1), contentKey(snap2));
+});
+
+// ---------- ingatan angka terakhir (provider nggak hilang saat cek T3 gagal sebentar) ----------
+
+const NOW = Date.parse('2026-12-24T14:00:00Z');
+const claudeLimits = (min, extra = {}) => ({
+  checkedAt: new Date(NOW - min * 60000).toISOString(),
+  windows: [
+    { id: 'five_hour', kind: 'session', usedPercent: 40, resetsAt: '2026-12-24T16:00:00Z' },
+    { id: 'seven_day', kind: 'weekly', usedPercent: 50, resetsAt: '2026-12-25T00:00:00Z' },
+  ],
+  ...extra,
+});
+const CLAUDE = [{ key: 'c', instanceId: 'claudeAgent', driver: 'claudeAgent', family: 'c', name: 'DINK', session: 'five_hour', weekly: 'seven_day' }];
+
+test('provider tetap ditemukan dan memakai angka terakhir saat cache-nya kosong atau rusak', () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3g-mem-'));
+  try {
+    const last = rememberLimits({}, { claudeAgent: claudeLimits(50) }, CLAUDE);
+    const file = join(dir, 'claudeAgent.json');
+    writeFileSync(join(dir, 'antigravity.json'), JSON.stringify({ instanceId: 'antigravity', driver: 'antigravity', status: 'ready', enabled: true, displayName: 'COLE' }));
+    writeFileSync(file, JSON.stringify({ instanceId: 'claudeAgent', driver: 'claudeAgent', status: 'warning', enabled: true, displayName: 'DINK', usageLimits: { unavailable: true, windows: [] } }));
+    assert.deepEqual(discoverProviders(dir, {}).map((p) => p.instanceId), ['antigravity']);
+    const found = discoverProviders(dir, {}, last);
+    assert.deepEqual(found.map((p) => p.instanceId), ['claudeAgent', 'antigravity']);
+    const limits = restoreLimits({ claudeAgent: { unavailable: true, windows: [] }, antigravity: null }, last, found);
+    const snap = buildSnapshot(limits, NOW, found);
+    assert.equal(snap.c.s[0], 40);
+    assert.equal(snap.c.k, Math.floor((NOW - 50 * 60000) / 1000)); // umur asli, jadi jam menandainya basi
+
+    writeFileSync(file, '{"instanceId":"claudeA');
+    assert.deepEqual(discoverProviders(dir, {}, last).map((p) => p.name), ['DINK', 'COLE']);
+    writeFileSync(file, JSON.stringify({ instanceId: 'claudeAgent', driver: 'claudeAgent', status: 'disabled', enabled: false }));
+    assert.deepEqual(discoverProviders(dir, {}, last).map((p) => p.instanceId), ['antigravity']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('angka baru selalu menang atas ingatan, dan ingatan > 24 jam dibuang', () => {
+  const last = rememberLimits({}, { claudeAgent: claudeLimits(50) }, CLAUDE);
+  const now = claudeLimits(1);
+  assert.equal(restoreLimits({ claudeAgent: now }, last, CLAUDE).claudeAgent, now);
+  assert.deepEqual(Object.keys(freshMemory(last, NOW)), ['claudeAgent']);
+  assert.deepEqual(freshMemory(last, NOW + 24 * 3600 * 1000), {});
+  assert.deepEqual(freshMemory(undefined, NOW), {});
+});
+
+test('reset credit yang hilang dari satu respons T3 diisi dari ingatan (maks 6 jam, belum kedaluwarsa)', () => {
+  const credits = { availableCount: 1, nextExpiresAt: '2026-12-24T18:00:00Z' };
+  const last = rememberLimits({}, { claudeAgent: claudeLimits(60, { resetCredits: credits }) }, CLAUDE);
+  const next = { claudeAgent: claudeLimits(1) };
+  const kept = rememberLimits(last, next, CLAUDE);
+  assert.equal(buildSnapshot(restoreCredits(next, kept, CLAUDE, NOW), NOW, CLAUDE).c.r, 1);
+  assert.equal(restoreCredits(next, kept, CLAUDE, NOW + 5 * 3600e3).claudeAgent.resetCredits, undefined); // kedaluwarsa 18:00
+  const zero = rememberLimits(last, { claudeAgent: claudeLimits(1, { resetCredits: { availableCount: 0 } }) }, CLAUDE);
+  assert.equal(buildSnapshot(restoreCredits(next, zero, CLAUDE, NOW), NOW, CLAUDE).c.r, 0); // laporan terbaru menang
+  assert.equal(restoreCredits(next, zero, CLAUDE, NOW + 6 * 3600e3).claudeAgent.resetCredits, undefined);
+});
+
+test('normalizeState membuang ingatan yang bentuknya rusak', () => {
+  const ok = rememberLimits({}, { claudeAgent: claudeLimits(5) }, CLAUDE);
+  assert.deepEqual(Object.keys(normalizeState({ last: { ...ok, a: 1, b: { driver: 'x' }, c: { driver: 'x', limits: { windows: [] } } } }).last), ['claudeAgent']);
+  assert.equal(normalizeState({ last: [] }).last, undefined);
 });
