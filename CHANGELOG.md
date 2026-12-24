@@ -19,7 +19,7 @@ The watch now tells you about the limit that actually stops you, and numbers can
 - `CLAUDE_CLI=off` / `AGY_CLI=off` turn a fallback off, `CLAUDE_BIN` / `AGY_BIN` point to another CLI path, and `--t3-closed` simulates a closed T3 Code for testing.
 
 ### Caliber watch face
-- **The second hand now sweeps smoothly** instead of ticking once a second. While the screen is awake it is redrawn 20 times a second, the fastest timer Connect IQ allows, so the tip moves about 1 px per frame. The minute hand creeps along with it.
+- **The second hand now sweeps smoothly** instead of ticking once a second. While the screen is awake it is redrawn 20 times a second, the fastest timer Connect IQ allows, so the tip moves about 1 px per frame. The minute hand creeps along with it. Measured on a real Forerunner 165: 18.5-19.6 frames per second over full 10-second wake-ups, about 26 ms per frame.
 - The second hand has a bright head and an 8-second light trail around the edge, the same look as the heart-rate trace. The trail grows in over 0.8 s when the screen wakes.
 - Cleaner center: a ring pinion, and the hour and minute hands no longer stick out behind it.
 - Everything under the hands is drawn once into an off-screen buffer and only refreshed when it changes, which keeps each frame light. The always-on screen still updates once a minute and has no second hand.

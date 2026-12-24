@@ -445,7 +445,9 @@ Saran opsional yang sengaja nggak diambil: menyebut nama provider di footer `T3 
 
 Nopal: jarum detik yang berdetak tiap detik terasa "out of the place", minta sapuan yang super halus dan wajah yang lebih modern.
 
-**Gerak:** Timer 50 ms (minimum Connect IQ, jadi paling cepat 20 frame per detik). Di simulator terukur ±20 frame per detik, dan posisi jarum selisih paling jauh 0,08 detik dari jam laptop selama 30 detik, termasuk saat menit berganti. Semua yang di bawah jarum disimpan di buffer supaya satu frame ringan. Kelancaran di jam asli dibaca dari `node watch/logs.mjs --enable --caliber`.
+**Gerak:** Timer 50 ms (minimum Connect IQ, jadi paling cepat 20 frame per detik). Di simulator terukur ±20 frame per detik, dan posisi jarum selisih paling jauh 0,08 detik dari jam laptop selama 30 detik, termasuk saat menit berganti. Semua yang di bawah jarum disimpan di buffer supaya satu frame ringan. Di Forerunner 165 asli: 18,5–19,6 frame per detik selama layar aktif 10 detik penuh, ±26 ms per frame (`node watch/logs.mjs --enable --caliber`).
+
+**Crash di jam asli (sudah diperbaiki):** `Timer.start` di `onShow` ditolak firmware (`Permission Required`) walaupun `getDisplayMode()` sudah `HIGH_POWER`. Sekarang timer cuma dinyalakan di `onExitSleep`; kalau watch face muncul tanpa itu, `onUpdate` meminta frame berikutnya sendiri (maks 15 detik). Kuota dan tata letak juga cuma dihitung ulang saat menit atau datanya berubah, karena tadinya satu frame per detik memakan ±87 ms. Perbaikan ini lolos di simulator (14 siklus tidur/bangun), belum terukur di jam.
 
 **Bentuk:** lima varian dari simulator (A garis lama, B pemberat balok, C tick menyala, F balok + ekor cahaya, G penunjuk mengambang + ekor).
 

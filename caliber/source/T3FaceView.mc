@@ -14,7 +14,7 @@ import Toybox.WatchUi;
 //! Data: face-shared/FaceData.mc (kuota dari complication privat app T3 Gauge, HR + baterai dari
 //! complication bawaan Garmin, data contoh build --sample).
 //!
-//! Detik menyapu halus (v1.1): selama layar aktif, Timer 50 ms (minimum Connect IQ) menggambar 20 frame per detik.
+//! Detik menyapu halus: selama layar aktif, Timer 50 ms (minimum Connect IQ) menggambar 20 frame per detik.
 //! Ujung jarum bergerak ~58 px per detik, jadi tiap frame bergeser <= 1 px. Supaya satu frame ringan, semua yang di
 //! bawah jarum digambar ke buffer (_buf, di graphics pool, bukan heap app) dan cuma diperbarui kalau isinya berubah.
 class T3FaceView extends WatchUi.WatchFace {
@@ -41,12 +41,20 @@ class T3FaceView extends WatchUi.WatchFace {
     var _m1 as Float = 0.0;
 
     const FRAME_MS = 50;
+    const FREE_MS = 15000;
     var _sweep as Sweep;
     var _timer as Timer.Timer?;
     var _buf as Graphics.BufferedBitmap?;
     var _tick as Number? = null;   // waktu (detik dalam hari) isi dial terakhir dicek; null = harus dicek sekarang
-    var _key as String = "";       // isi dial di _buf, selain blok atas
-    var _topKey as String = "";    // isi blok atas (HR berubah paling sering) di _buf
+    // Isi terakhir yang sudah diperiksa; selama sama, kuota dan tata letak nggak dihitung ulang tiap detik.
+    var _min as Number = -1;
+    var _pay as String?;
+    var _bat as Number = -1;
+    // Blok atas yang tergambar, supaya HR yang berubah cuma menggambar ulang blok itu.
+    var _day as Array<String> = ["", ""];
+    var _topHr as Number?;
+    var _topDim as Boolean = false;
+    var _key as String = "";       // isi dial di _buf
 
     // Ekor cahaya jarum detik: TRAIL ruas @ 4 derajat (= 8 detik) tepat di luar tick menit, memudar kuadratik ke
     // hitam. Saat layar bangun ekornya tumbuh dulu selama GROW_MS.
@@ -109,10 +117,10 @@ class T3FaceView extends WatchUi.WatchFace {
         _data.show();
         _tick = null;
         // Balik dari glance/app dengan layar menyala bisa terjadi tanpa onExitSleep.
-        if (Sample.CLOCK < 0 && System has :getDisplayMode && System.getDisplayMode() == System.DISPLAY_MODE_HIGH_POWER) {
+        if (displayOn()) {
             _awake = true;
         }
-        startSweep();
+        resetStats();
     }
 
     function onHide() as Void {
@@ -127,20 +135,29 @@ class T3FaceView extends WatchUi.WatchFace {
         _awake = true;
         _tick = null;
         _data.findQuota();
+        resetStats();
         startSweep();
         WatchUi.requestUpdate();
     }
 
-    //! Timer.start() membuat watch face crash kalau dipanggil di mode hemat daya (docs Toybox/Timer), jadi mode layar
-    //! dicek langsung. Kalau belum aktif, onUpdate per detik mencobanya lagi.
+    function displayOn() as Boolean {
+        return Sample.CLOCK < 0 && System has :getDisplayMode && System.getDisplayMode() == System.DISPLAY_MODE_HIGH_POWER;
+    }
+
+    //! Cuma dipanggil dari onExitSleep. Timer.start() di mode hemat daya membuat watch face crash dan nggak bisa
+    //! ditangkap try; di FR165 asli itu terjadi di onShow walaupun getDisplayMode() sudah HIGH_POWER. onExitSleep
+    //! satu-satunya tempat yang dijamin docs (WatchUi/WatchFace). Muncul tanpa onExitSleep (balik dari glance/app):
+    //! onUpdate yang meminta frame berikutnya sendiri, paling lama FREE_MS supaya nggak pernah menguras baterai.
     function startSweep() as Void {
-        if (_timer != null || !_awake || Sample.CLOCK >= 0 || !(System has :getDisplayMode)
-                || System.getDisplayMode() != System.DISPLAY_MODE_HIGH_POWER || buffer() == null) {
+        if (_timer != null || Sample.CLOCK >= 0 || buffer() == null) {
             return;
         }
         var t = new Timer.Timer();
         t.start(method(:onFrame), FRAME_MS, true);
         _timer = t;
+    }
+
+    function resetStats() as Void {
         _t0 = System.getTimer();
         _frames = 0;
         _drawMs = 0;
@@ -148,15 +165,17 @@ class T3FaceView extends WatchUi.WatchFace {
     }
 
     function stopSweep() as Void {
+        var by = _timer != null ? "timer" : "langsung";
         if (_timer != null) {
             (_timer as Timer.Timer).stop();
             _timer = null;
-            var ms = System.getTimer() - _t0;
-            if (_frames > 0 && ms > 0) {
-                System.println("[Caliber] " + _frames + " frame " + ms + "ms fps=" + (_frames * 1000.0 / ms).format("%.1f")
-                    + " draw=" + (_drawMs.toFloat() / _frames).format("%.1f") + "ms max=" + _maxMs + "ms");
-            }
         }
+        var ms = System.getTimer() - _t0;
+        if (_frames > 1 && ms > 0) {
+            System.println("[Caliber] " + by + " " + _frames + " frame " + ms + "ms fps=" + (_frames * 1000.0 / ms).format("%.1f")
+                + " draw=" + (_drawMs.toFloat() / _frames).format("%.1f") + "ms max=" + _maxMs + "ms");
+        }
+        _frames = 0;
     }
 
     function onFrame() as Void {
@@ -169,7 +188,6 @@ class T3FaceView extends WatchUi.WatchFace {
             try {
                 _buf = Graphics.createBufferedBitmap({:width => 2 * C, :height => 2 * C}).get() as Graphics.BufferedBitmap?;
                 _key = "";
-                _topKey = "";
                 _tick = null;
             } catch (e) {
             }
@@ -212,17 +230,16 @@ class T3FaceView extends WatchUi.WatchFace {
             return;
         }
 
-        startSweep();
         var buf = buffer();
         if (buf == null) {
             clear(dc);
-            drawFace(dc, true);
+            drawFace(dc, h * 60 + m, true);
         } else {
             // Isi dial cuma dicek sekali per detik; frame lain tinggal menyalin buffer.
             var tick = (h * 60 + m) * 60 + s;
             if (_tick == null || tick != _tick) {
                 _tick = tick;
-                drawFace(buf.getDc(), false);
+                drawFace(buf.getDc(), h * 60 + m, false);
             }
             dc.drawBitmap(0, 0, buf);
             if (dc has :setAntiAlias) {
@@ -234,6 +251,9 @@ class T3FaceView extends WatchUi.WatchFace {
         _frames++;
         _drawMs += took;
         _maxMs = took > _maxMs ? took : _maxMs;
+        if (_timer == null && buf != null && _awake && began - _t0 < FREE_MS && displayOn()) {
+            WatchUi.requestUpdate();
+        }
     }
 
     function clear(dc as Graphics.Dc) as Void {
@@ -245,44 +265,63 @@ class T3FaceView extends WatchUi.WatchFace {
     }
 
     //! Semua yang di bawah jarum. all = gambar semuanya (dc layar); selain itu cuma bagian yang berubah (dc buffer).
-    function drawFace(dc as Graphics.Dc, all as Boolean) as Void {
-        var nowM = Time.now();
-        var info = Gregorian.info(nowM, Time.FORMAT_SHORT);
-        var dow = FaceText.dow(info.day_of_week as Number);
-        var day = (info.day as Number).format("%d");
-        var q = _data.quota(nowM.value());
-        var fam = _data.families();
-        var tg = _data.tags();
-        var same = fam[0] == fam[1];
+    //! Dipanggil tiap detik, jadi kuota dan tata letak (yang mahal) cuma dihitung saat menit, payload, atau baterai
+    //! berubah; HR cukup menggambar ulang blok atas.
+    function drawFace(dc as Graphics.Dc, min as Number, all as Boolean) as Void {
         var vit = _data.vitals();
         var hr = vit[0];
         var batt = vit[1];
-        var k0 = marks(106, same);
-        var k1 = marks(284, same);
-        var topDim = minuteHits(C, 103, 121, 38);
-        var battDim = minuteHits(C, 276, 288, 40);
-
-        // q[8] = umur dalam detik; yang tampil cuma teksnya, jadi dial nggak perlu digambar ulang tiap detik.
-        var key = q.slice(0, 8).toString() + FaceText.age(q[8]) + fam + tg + batt + "," + k0 + k1 + battDim;
-        var topKey = dow + day + "," + hr + topDim;
-        if (all || !key.equals(_key)) {
-            clear(dc);
-            drawDial(dc);
-            drawSub(dc, 106, q[0], q[1] == 1, q[2], q[3] == 1, fam[0] * 2, tg[0], same, k0);
-            drawSub(dc, 284, q[4], q[5] == 1, q[6], q[7] == 1, fam[1] * 2, tg[1], same, k1);
-            drawBottom(dc, batt, q[8], battDim);
-            drawTop(dc, dow, day, hr, topDim);
-        } else if (!topKey.equals(_topKey)) {
+        var pay = _data.rawPayload();
+        if (all || _key.length() == 0 || min != _min || batt != _bat || !(pay == null ? _pay == null : pay.equals(_pay))) {
+            _min = min;
+            _bat = batt;
+            _pay = pay;
+            if (drawAll(dc, hr, batt, all)) {
+                return;
+            }
+        }
+        if (hr != _topHr) {
             // Blok atas nggak bersinggungan dengan subdial maupun tick, jadi cukup kotaknya yang dihapus.
             dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
             dc.fillRectangle(C - 80, 48, 160, 76);
             if (dc has :setAntiAlias) {
                 dc.setAntiAlias(true);
             }
-            drawTop(dc, dow, day, hr, topDim);
+            _topHr = hr;
+            drawTop(dc, _day[0], _day[1], hr, _topDim);
         }
+    }
+
+    //! Hitung ulang isi dial; gambar dan return true kalau ada yang berubah.
+    function drawAll(dc as Graphics.Dc, hr as Number?, batt as Number, all as Boolean) as Boolean {
+        var nowM = Time.now();
+        var info = Gregorian.info(nowM, Time.FORMAT_SHORT);
+        var day = [FaceText.dow(info.day_of_week as Number), (info.day as Number).format("%d")];
+        var q = _data.quota(nowM.value());
+        var fam = _data.families();
+        var tg = _data.tags();
+        var same = fam[0] == fam[1];
+        var k0 = marks(106, same);
+        var k1 = marks(284, same);
+        var topDim = minuteHits(C, 103, 121, 38);
+        var battDim = minuteHits(C, 276, 288, 40);
+
+        // q[8] = umur dalam detik; yang tampil cuma teksnya.
+        var key = q.slice(0, 8).toString() + FaceText.age(q[8]) + fam + tg + batt + "," + k0 + k1 + battDim + topDim + day;
+        if (!all && key.equals(_key)) {
+            return false;
+        }
+        clear(dc);
+        drawDial(dc);
+        drawSub(dc, 106, q[0], q[1] == 1, q[2], q[3] == 1, fam[0] * 2, tg[0], same, k0);
+        drawSub(dc, 284, q[4], q[5] == 1, q[6], q[7] == 1, fam[1] * 2, tg[1], same, k1);
+        drawBottom(dc, batt, q[8], battDim);
+        drawTop(dc, day[0], day[1], hr, topDim);
         _key = key;
-        _topKey = topKey;
+        _day = day;
+        _topHr = hr;
+        _topDim = topDim;
+        return true;
     }
 
     function drawDial(dc as Graphics.Dc) as Void {
@@ -486,7 +525,7 @@ class T3FaceView extends WatchUi.WatchFace {
     //! butuh satu sin dan satu cos.
     function drawTrail(dc as Graphics.Dc, deg as Float) as Void {
         var n = TRAIL;
-        if (_timer != null) {
+        if (Sample.CLOCK < 0) {
             var dt = System.getTimer() - _t0;
             if (dt >= 0 && dt < GROW_MS) {
                 n = TRAIL * dt / GROW_MS;
