@@ -4,6 +4,7 @@
 //   node watch/logs.mjs                    # tarik log ke watch/out/logs/<YYYYMMDD-HHMMSS>/ lalu ringkas
 //   node watch/logs.mjs --enable           # buat GARMIN/APPS/LOGS/T3Gauge.TXT supaya System.println tercatat
 //   node watch/logs.mjs --disable          # hapus T3Gauge.TXT lagi (logging berhenti)
+//   node watch/logs.mjs --enable --caliber # sama, untuk catatan fps jarum detik Caliber (juga --disable)
 //   node watch/logs.mjs --device "<nama>"  # awalan nama perangkat di This PC (default: Forerunner)
 //
 // Sumber (SDK docs Core_Topics/Debugging & Core_Topics/Profiling):
@@ -15,7 +16,7 @@
 // AiUsage.TXT = log dari instalasi lama sebelum app dipasang ulang bersih sebagai T3 Gauge (16 Des 2026).
 //
 // Hapus (--disable): sama seperti install.mjs, lewat IFileOperation tanpa dialog; cuma file bernama
-// T3Gauge.TXT di GARMIN/APPS/LOGS yang pernah dihapus. Hasil tarikan bisa berisi path build dan data
+// LOG_TARGETS di GARMIN/APPS/LOGS yang pernah dihapus. Hasil tarikan bisa berisi path build dan data
 // pemakaian asli, jadi watch/out/ di-gitignore (watch/.gitignore).
 
 import { execFileSync } from 'node:child_process';
@@ -26,10 +27,13 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const LOG_FILE = 'T3Gauge.TXT';
-const LOG_FILES = ['CIQ_LOG.YAML', 'CIQ_LOG.BAK', 'CIQ_LOG.TXT', 'T3Gauge.TXT', 'T3Gauge.BAK', 'T3Gauge.PRF', 'AiUsage.TXT'];
+// Firmware menamai log dari nama PRG saat pertama dipasang per UUID; Caliber dulu dipasang sebagai T3GaugeFace.prg,
+// jadi kedua namanya disiapkan.
+const LOG_TARGETS = { app: ['T3Gauge.TXT'], caliber: ['T3GaugeCaliber.TXT', 'T3GaugeFace.TXT'] };
+const TEXT_LOGS = Object.values(LOG_TARGETS).flat();
+const LOG_FILES = ['CIQ_LOG.YAML', 'CIQ_LOG.BAK', 'CIQ_LOG.TXT', ...TEXT_LOGS, 'T3Gauge.BAK', 'T3Gauge.PRF', 'AiUsage.TXT'];
 const ROOT_FILES = ['ERR_LOG.txt'];
-const USAGE = 'Pakai: node watch/logs.mjs [--enable | --disable] [--device "<nama>"]';
+const USAGE = 'Pakai: node watch/logs.mjs [--enable | --disable] [--caliber] [--device "<nama>"]';
 
 const PS = String.raw`
 param([string]$Mode, [string]$Device, [string]$Dest, [string]$LogFile, [string]$Empty, [string]$LogNames, [string]$RootNames)
@@ -215,6 +219,7 @@ try {
     options: {
       enable: { type: 'boolean' },
       disable: { type: 'boolean' },
+      caliber: { type: 'boolean' },
       device: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -227,8 +232,9 @@ if (args.help) {
   console.log(USAGE);
   console.log('  (tanpa opsi)      Tarik log dari jam ke watch/out/logs/<YYYYMMDD-HHMMSS>/ lalu tampilkan ringkasan');
   console.log(`                    (${LOG_FILES.join(', ')} di GARMIN/APPS/LOGS, plus GARMIN/ERR_LOG.txt)`);
-  console.log(`  --enable          Buat ${LOG_FILE} kosong di GARMIN/APPS/LOGS supaya System.println tercatat di jam`);
-  console.log(`  --disable         Hapus ${LOG_FILE} dari GARMIN/APPS/LOGS (tanpa dialog)`);
+  console.log(`  --enable          Buat ${LOG_TARGETS.app[0]} kosong di GARMIN/APPS/LOGS supaya System.println tercatat di jam`);
+  console.log(`  --disable         Hapus ${LOG_TARGETS.app[0]} dari GARMIN/APPS/LOGS (tanpa dialog)`);
+  console.log(`  --caliber         Dengan --enable/--disable: ${LOG_TARGETS.caliber.join(' + ')} (fps jarum detik Caliber)`);
   console.log('  --device "<nama>" Awalan nama perangkat di This PC (default: Forerunner)');
   process.exit(0);
 }
@@ -250,16 +256,18 @@ try {
   writeFileSync(script, '\uFEFF' + PS, 'utf8');
   const emptyDir = join(tmp, 'empty');
   mkdirSync(emptyDir);
-  const empty = join(emptyDir, LOG_FILE);
-  // 2 byte (CRLF), bukan 0 byte: Windows MTP CopyHere rawan menolak/macet untuk file 0 byte.
-  writeFileSync(empty, '\r\n');
-  output = execFileSync('powershell.exe', ['-STA', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script,
-    '-Mode', mode, '-Device', args.device || 'Forerunner', '-Dest', dest || tmp, '-LogFile', LOG_FILE, '-Empty', empty,
-    '-LogNames', LOG_FILES.join('|'), '-RootNames', ROOT_FILES.join('|')],
-  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], timeout: 600_000 });
+  for (const logFile of mode === 'pull' ? TEXT_LOGS.slice(0, 1) : LOG_TARGETS[args.caliber ? 'caliber' : 'app']) {
+    const empty = join(emptyDir, logFile);
+    // 2 byte (CRLF), bukan 0 byte: Windows MTP CopyHere rawan menolak/macet untuk file 0 byte.
+    writeFileSync(empty, '\r\n');
+    output += execFileSync('powershell.exe', ['-STA', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script,
+      '-Mode', mode, '-Device', args.device || 'Forerunner', '-Dest', dest || tmp, '-LogFile', logFile, '-Empty', empty,
+      '-LogNames', LOG_FILES.join('|'), '-RootNames', ROOT_FILES.join('|')],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], timeout: 600_000 });
+  }
 } catch (e) {
   status = e.status || 1;
-  output = e.stdout || '';
+  output += e.stdout || '';
   if (e.status === null || e.status === undefined) console.error(`PowerShell gagal: ${e.message}`);
 } finally {
   rmSync(tmp, { recursive: true, force: true });
@@ -304,14 +312,17 @@ function summarize(dir) {
   const err = find('ERR_LOG.txt');
   console.log(`\nCrash perangkat (GARMIN/ERR_LOG.txt): ${err ? `ADA, ${statSync(join(dir, err)).size} byte (lampirkan saat lapor ke forum Garmin)` : 'nggak ada'}`);
 
-  const txt = find(LOG_FILE);
-  console.log(`\n${LOG_FILE} (System.println, 20 baris terakhir):`);
-  if (!txt) {
-    console.log(`  nggak ada. Aktifkan dulu: node watch/logs.mjs --enable, pakai app, lalu tarik lagi.`);
-  } else {
-    const lines = readFileSync(join(dir, txt), 'utf8').split(/\r?\n/).filter((l) => l.trim());
-    if (lines.length === 0) console.log('  (masih kosong)');
-    for (const l of lines.slice(-20)) console.log(`  ${l}`);
+  for (const name of TEXT_LOGS) {
+    const txt = find(name);
+    if (!txt && name !== TEXT_LOGS[0]) continue;
+    console.log(`\n${name} (System.println, 20 baris terakhir):`);
+    if (!txt) {
+      console.log(`  nggak ada. Aktifkan dulu: node watch/logs.mjs --enable, pakai app, lalu tarik lagi.`);
+    } else {
+      const lines = readFileSync(join(dir, txt), 'utf8').split(/\r?\n/).filter((l) => l.trim());
+      if (lines.length === 0) console.log('  (masih kosong)');
+      for (const l of lines.slice(-20)) console.log(`  ${l}`);
+    }
   }
   const prf = find('T3Gauge.PRF');
   if (prf) console.log(`\nProfil: ${prf} (buka di simulator: File > View Profiler > Load).`);

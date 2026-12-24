@@ -24,12 +24,12 @@ module Geo {
         return 225.0 + 270.0 * pct.toFloat() / 100.0;
     }
 
-    function hourDeg(h as Number, m as Number) as Float {
-        return ((h % 12) + m / 60.0) * 30.0;
+    function hourDeg(h as Number, m as Numeric) as Float {
+        return (((h % 12) + m / 60.0) * 30.0).toFloat();
     }
 
-    function minDeg(m as Number) as Float {
-        return m * 6.0;
+    function minDeg(m as Numeric) as Float {
+        return (m * 6.0).toFloat();
     }
 
     //! true kalau jarum (dari pusat layar, panjang len) melintasi kotak

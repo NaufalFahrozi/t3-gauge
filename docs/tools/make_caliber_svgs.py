@@ -287,22 +287,33 @@ def render_hands() -> str:
     lines: list[str] = []
 
     # Hour hand (rhodium block + 3 px black halo)
-    lines.append(f'    <polygon points="{rect_poly(C_DIAL, C_DIAL, h_deg, -15, 98, 6.25)}" fill="#000000" />')
-    lines.append(f'    <polygon points="{rect_poly(C_DIAL, C_DIAL, h_deg, -12, 95, 3.25)}" fill="{RH}" />')
+    lines.append(f'    <polygon points="{rect_poly(C_DIAL, C_DIAL, h_deg, 0, 98, 6.25)}" fill="#000000" />')
+    lines.append(f'    <polygon points="{rect_poly(C_DIAL, C_DIAL, h_deg, 0, 95, 3.25)}" fill="{RH}" />')
 
     # Minute hand (rhodium block + 3 px black halo + 10 px terracotta tip)
-    lines.append(f'    <polygon points="{rect_poly(C_DIAL, C_DIAL, m_deg, -18, 171, 5.0)}" fill="#000000" />')
-    lines.append(f'    <polygon points="{rect_poly(C_DIAL, C_DIAL, m_deg, -15, 168, 2.0)}" fill="{RH}" />')
+    lines.append(f'    <polygon points="{rect_poly(C_DIAL, C_DIAL, m_deg, 0, 171, 5.0)}" fill="#000000" />')
+    lines.append(f'    <polygon points="{rect_poly(C_DIAL, C_DIAL, m_deg, 0, 168, 2.0)}" fill="{RH}" />')
     lines.append(f'    <polygon points="{rect_poly(C_DIAL, C_DIAL, m_deg, 158, 168, 2.0)}" fill="{TC}" />')
 
     # Smooth CSS-animated terracotta second hand (rotated around watch center 195,195)
     lines.append('    <g class="sec-hand">')
-    lines.append(f'      <polygon points="{rect_poly(C_DIAL, C_DIAL, 0, -24, 184, 0.75)}" fill="{TC}" />')
+    lines.append(f'      <polygon points="{rect_poly(C_DIAL, C_DIAL, 0, -24, 190, 0.9)}" fill="{TC}" />')
+    # 8-second light trail just outside the minute track, fading behind a bright head (like the EKG sweep)
+    for i in range(12):
+        a0, a1 = math.radians(-4 * (i + 1)), math.radians(-4 * i)
+        x0, y0 = C_DIAL + 191 * math.sin(a0), C_DIAL - 191 * math.cos(a0)
+        x1, y1 = C_DIAL + 191 * math.sin(a1), C_DIAL - 191 * math.cos(a1)
+        lines.append(
+            f'      <path d="M{x0:.2f} {y0:.2f}A191 191 0 0 1 {x1:.2f} {y1:.2f}" fill="none" '
+            f'stroke="{TC}" stroke-width="2" stroke-opacity="{((12 - i) / 12) ** 2:.2f}" />'
+        )
+    lines.append(f'      <circle cx="{C_DIAL}" cy="{C_DIAL - 191}" r="2.5" fill="#F2C4B4" />')
     lines.append("    </g>")
 
     # Center pinion
-    lines.append(f'    <circle cx="{C_DIAL}" cy="{C_DIAL}" r="6.5" fill="{RH}" />')
-    lines.append(f'    <circle cx="{C_DIAL}" cy="{C_DIAL}" r="2.5" fill="{TC}" />')
+    lines.append(f'    <circle cx="{C_DIAL}" cy="{C_DIAL}" r="7.5" fill="{RH}" />')
+    lines.append(f'    <circle cx="{C_DIAL}" cy="{C_DIAL}" r="5" fill="#000000" />')
+    lines.append(f'    <circle cx="{C_DIAL}" cy="{C_DIAL}" r="3" fill="{TC}" />')
     return "\n".join(lines)
 
 

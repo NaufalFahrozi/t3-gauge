@@ -440,3 +440,21 @@ Yang diubah setelah ronde 1:
 Setelah ronde 2, Neon dan Sonnet menemukan bug lama di glance: 5 jam habis + mingguan sisa 5% tampil "5%", bukan "0%". Diperbaiki di `Store.fullest` + tes; sesudah itu dicek sendiri di simulator, tanpa ronde juri baru.
 
 Saran opsional yang sengaja nggak diambil: menyebut nama provider di footer `T3 closed`, dan memendekkan jarum subdial Caliber (itu desain lama yang sudah lolos).
+
+## Putaran 9 (v1.0.0): jarum detik Caliber menyapu halus (25 Des 2026)
+
+Nopal: jarum detik yang berdetak tiap detik terasa "out of the place", minta sapuan yang super halus dan wajah yang lebih modern.
+
+**Gerak:** Timer 50 ms (minimum Connect IQ, jadi paling cepat 20 frame per detik). Di simulator terukur ±20 frame per detik, dan posisi jarum selisih paling jauh 0,08 detik dari jam laptop selama 30 detik, termasuk saat menit berganti. Semua yang di bawah jarum disimpan di buffer supaya satu frame ringan. Kelancaran di jam asli dibaca dari `node watch/logs.mjs --enable --caliber`.
+
+**Bentuk:** lima varian dari simulator (A garis lama, B pemberat balok, C tick menyala, F balok + ekor cahaya, G penunjuk mengambang + ekor).
+
+| Juri | Pilihan | Perbaikan wajib |
+|---|---|---|
+| Sonnet | F | kepala terang di ujung, tick jangan tertimpa ekor, ekor tumbuh saat layar bangun |
+| Helium | F (G kedua) | buang balok tebal, ekor 45–54°, kepala bulat kecil |
+| Neon | G (F keempat) | ekor 42–48°, tebal 2 px, buang buntut jarum jam/menit |
+
+Keputusan: **F** (2 lawan 1) dengan semua perbaikan di atas. Versi finalnya direview ulang: **ketiganya "layak kirim"**. Yang nggak diambil: membuang cincin halus subdial (dulu sengaja dipertahankan) dan meredupkan indeks jam. Halo nggak diubah: jam digital tanpa detik memang sudah tenang.
+
+Review kode Neon menemukan lima bug, semuanya diperbaiki sebelum dipasang; yang terpenting, jarum menit di always-on bisa menunjuk satu menit terlalu cepat.

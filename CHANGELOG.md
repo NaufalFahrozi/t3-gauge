@@ -4,7 +4,7 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [1.0.0] - 2026-12-25
 
-The watch now tells you about the limit that actually stops you, and numbers can keep updating while T3 Code is closed: Claude right away, Gemini after a one-time sign-in per account.
+The watch now tells you about the limit that actually stops you, and numbers can keep updating while T3 Code is closed: Claude right away, Gemini after a one-time sign-in per account. The Caliber watch face also gets a smoothly sweeping second hand.
 
 ### Weekly limits
 - **A used-up weekly limit is no longer hidden behind a full 5-hour ring.** When an account's weekly quota hits 0% left, the overview shows `7d 0% left` with its reset day and time, the 5-hour ring and bar turn grey, the detail page says `Paused by weekly limit`, the glance shows `0%` with the weekly countdown, and both watch faces show `0` with their weekly-critical mark.
@@ -17,6 +17,13 @@ The watch now tells you about the limit that actually stops you, and numbers can
 - **Antigravity (opt-in):** `node pusher/login.mjs --account <name>` runs the official `agy login` once in a private folder for that account (`~/.t3-gauge/agy`), checks that it is the same account T3 Code shows, and from then on the pusher can ask `agy usage --json` when T3 Code is closed (`pusher/agy-cli.mjs`). It never touches `~/.gemini`, the Windows credential store or T3 Code's own logins. Verified with two real accounts: same reset times as T3 Code, percentages within 1 point, about 3.6 s per check, and no changes to the other logins. The browser profile that the sign-in leaves behind is deleted automatically. Until you sign in, Gemini accounts keep their last T3 Code numbers, dimmed and labelled `T3 closed` with their age.
 - Each account has its own check interval and backoff, so one failing account never delays another. An account swapped in T3 Code drops the old account's numbers.
 - `CLAUDE_CLI=off` / `AGY_CLI=off` turn a fallback off, `CLAUDE_BIN` / `AGY_BIN` point to another CLI path, and `--t3-closed` simulates a closed T3 Code for testing.
+
+### Caliber watch face
+- **The second hand now sweeps smoothly** instead of ticking once a second. While the screen is awake it is redrawn 20 times a second, the fastest timer Connect IQ allows, so the tip moves about 1 px per frame. The minute hand creeps along with it.
+- The second hand has a bright head and an 8-second light trail around the edge, the same look as the heart-rate trace. The trail grows in over 0.8 s when the screen wakes.
+- Cleaner center: a ring pinion, and the hour and minute hands no longer stick out behind it.
+- Everything under the hands is drawn once into an off-screen buffer and only refreshed when it changes, which keeps each frame light. The always-on screen still updates once a minute and has no second hand.
+- `node watch/logs.mjs --enable --caliber` records the real frame rate on the watch each time the screen goes to sleep.
 
 ### Fixed
 - Providers no longer vanish from the watch (shifting the slots) when a T3 Code check fails briefly: the last known limits are kept for up to 24 hours with their real check time, so they still turn stale after 30 minutes.

@@ -786,22 +786,33 @@ class WatchFaceRenderer:
         m_deg = m * 6.0
 
         # Hour hand
-        d.polygon(_rect_poly_ss(C, C, h_deg, -15.0, 98.0, 6.25), fill=(0, 0, 0, 255))
-        d.polygon(_rect_poly_ss(C, C, h_deg, -12.0, 95.0, 3.25), fill=WF_RH + (255,))
+        d.polygon(_rect_poly_ss(C, C, h_deg, 0.0, 98.0, 6.25), fill=(0, 0, 0, 255))
+        d.polygon(_rect_poly_ss(C, C, h_deg, 0.0, 95.0, 3.25), fill=WF_RH + (255,))
 
         # Minute hand + terracotta tip
-        d.polygon(_rect_poly_ss(C, C, m_deg, -18.0, 171.0, 5.0), fill=(0, 0, 0, 255))
-        d.polygon(_rect_poly_ss(C, C, m_deg, -15.0, 168.0, 2.0), fill=WF_RH + (255,))
+        d.polygon(_rect_poly_ss(C, C, m_deg, 0.0, 171.0, 5.0), fill=(0, 0, 0, 255))
+        d.polygon(_rect_poly_ss(C, C, m_deg, 0.0, 168.0, 2.0), fill=WF_RH + (255,))
         d.polygon(_rect_poly_ss(C, C, m_deg, 158.0, 168.0, 2.0), fill=WF_TC + (255,))
 
         # Sweeping terracotta second hand (slightly fuller for crisp 380px WebP chroma)
         if sec is not None:
-            d.polygon(_rect_poly_ss(C, C, sec * 6.0, -24.0, 184.0, 0.95), fill=WF_TC + (255,))
+            d.polygon(_rect_poly_ss(C, C, sec * 6.0, -24.0, 190.0, 0.95), fill=WF_TC + (255,))
+            # 8-second light trail just outside the minute track, fading behind a bright head
+            for i in range(47, -1, -1):
+                k = (1.0 - i / 48.0) ** 2
+                a0, a1 = math.radians(sec * 6.0 - i - 1.15), math.radians(sec * 6.0 - i)
+                pts = [((C + r * math.sin(a)) * SS, (C - r * math.cos(a)) * SS)
+                       for r, a in ((190, a0), (192, a0), (192, a1), (190, a1))]
+                d.polygon(pts, fill=tuple(int(ch * k) for ch in WF_TC) + (255,))
 
         # Center pinion cap (SDF for razor-sharp circle)
         out = np.array(im)
-        draw_disc_sdf(out, C, C, 6.5, WF_RH)
-        draw_disc_sdf(out, C, C, 2.5, WF_TC if sec is not None else (0, 0, 0))
+        if sec is not None:
+            sa = math.radians(sec * 6.0)
+            draw_disc_sdf(out, C + 191 * math.sin(sa), C - 191 * math.cos(sa), 2.5, (0xF2, 0xC4, 0xB4))
+        draw_disc_sdf(out, C, C, 7.5, WF_RH)
+        draw_disc_sdf(out, C, C, 5.0, (0, 0, 0))
+        draw_disc_sdf(out, C, C, 3.0, WF_TC if sec is not None else WF_RH)
         return Image.fromarray(out, mode="RGBA")
 
     def render_aod(self, claude_left: float, gemini_left: float, h: int, m: int) -> Image.Image:

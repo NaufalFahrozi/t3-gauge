@@ -4,6 +4,7 @@ import Toybox.Math;
 import Toybox.System;
 import Toybox.Time;
 import Toybox.Time.Gregorian;
+import Toybox.Timer;
 import Toybox.WatchUi;
 
 //! Watch face "Cermin" (docs/desain-watchface.md, bagian "Desain tampilan"). Koordinat yang nggak
@@ -12,6 +13,10 @@ import Toybox.WatchUi;
 //!
 //! Data: face-shared/FaceData.mc (kuota dari complication privat app T3 Gauge, HR + baterai dari
 //! complication bawaan Garmin, data contoh build --sample).
+//!
+//! Detik menyapu halus (v1.1): selama layar aktif, Timer 50 ms (minimum Connect IQ) menggambar 20 frame per detik.
+//! Ujung jarum bergerak ~58 px per detik, jadi tiap frame bergeser <= 1 px. Supaya satu frame ringan, semua yang di
+//! bawah jarum digambar ke buffer (_buf, di graphics pool, bukan heap app) dan cuma diperbarui kalau isinya berubah.
 class T3FaceView extends WatchUi.WatchFace {
     const C = 195;
 
@@ -28,9 +33,31 @@ class T3FaceView extends WatchUi.WatchFace {
     var _data as FaceData;
     var _awake as Boolean = true;
 
-    // Sudut jarum frame ini (untuk cek jarum menimpa angka/logo/bar).
+    // Sudut jarum frame ini.
     var _hDeg as Float = 0.0;
     var _mDeg as Float = 0.0;
+    // Awal dan akhir sapuan jarum menit selama menit ini (untuk cek jarum menimpa angka/logo/bar).
+    var _m0 as Float = 0.0;
+    var _m1 as Float = 0.0;
+
+    const FRAME_MS = 50;
+    var _sweep as Sweep;
+    var _timer as Timer.Timer?;
+    var _buf as Graphics.BufferedBitmap?;
+    var _tick as Number? = null;   // waktu (detik dalam hari) isi dial terakhir dicek; null = harus dicek sekarang
+    var _key as String = "";       // isi dial di _buf, selain blok atas
+    var _topKey as String = "";    // isi blok atas (HR berubah paling sering) di _buf
+
+    // Ekor cahaya jarum detik: TRAIL ruas @ 4 derajat (= 8 detik) tepat di luar tick menit, memudar kuadratik ke
+    // hitam. Saat layar bangun ekornya tumbuh dulu selama GROW_MS.
+    const TRAIL = 12;
+    const GROW_MS = 800;
+    var _trail as Array<Number>;
+    // Ukuran kehalusan di jam asli: dicatat sekali tiap layar tidur (cuma kalau file log-nya ada).
+    var _t0 as Number = 0;
+    var _frames as Number = 0;
+    var _drawMs as Number = 0;
+    var _maxMs as Number = 0;
 
     var _fDate as WatchUi.FontResource;
     var _fLbl as WatchUi.FontResource;
@@ -47,6 +74,12 @@ class T3FaceView extends WatchUi.WatchFace {
     function initialize() {
         WatchFace.initialize();
         _data = new FaceData();
+        _sweep = new Sweep();
+        _trail = [] as Array<Number>;
+        for (var i = 0; i < TRAIL; i++) {
+            var k = 100 * (TRAIL - i) / TRAIL;
+            _trail.add(Ink.fade(TC, k * k / 100));
+        }
         // Roboto Condensed Medium bitmap (fr165 cuma punya vektor Bold/Regular): 15 px hari+tanggal, 12 px label, 13 px tag subdial.
         _fDate = WatchUi.loadResource(Rez.Fonts.Date) as WatchUi.FontResource;
         _fLbl = WatchUi.loadResource(Rez.Fonts.Label) as WatchUi.FontResource;
@@ -74,6 +107,16 @@ class T3FaceView extends WatchUi.WatchFace {
 
     function onShow() as Void {
         _data.show();
+        _tick = null;
+        // Balik dari glance/app dengan layar menyala bisa terjadi tanpa onExitSleep.
+        if (Sample.CLOCK < 0 && System has :getDisplayMode && System.getDisplayMode() == System.DISPLAY_MODE_HIGH_POWER) {
+            _awake = true;
+        }
+        startSweep();
+    }
+
+    function onHide() as Void {
+        stopSweep();
     }
 
     function openApp() as Boolean {
@@ -82,64 +125,164 @@ class T3FaceView extends WatchUi.WatchFace {
 
     function onExitSleep() as Void {
         _awake = true;
+        _tick = null;
         _data.findQuota();
+        startSweep();
         WatchUi.requestUpdate();
+    }
+
+    //! Timer.start() membuat watch face crash kalau dipanggil di mode hemat daya (docs Toybox/Timer), jadi mode layar
+    //! dicek langsung. Kalau belum aktif, onUpdate per detik mencobanya lagi.
+    function startSweep() as Void {
+        if (_timer != null || !_awake || Sample.CLOCK >= 0 || !(System has :getDisplayMode)
+                || System.getDisplayMode() != System.DISPLAY_MODE_HIGH_POWER || buffer() == null) {
+            return;
+        }
+        var t = new Timer.Timer();
+        t.start(method(:onFrame), FRAME_MS, true);
+        _timer = t;
+        _t0 = System.getTimer();
+        _frames = 0;
+        _drawMs = 0;
+        _maxMs = 0;
+    }
+
+    function stopSweep() as Void {
+        if (_timer != null) {
+            (_timer as Timer.Timer).stop();
+            _timer = null;
+            var ms = System.getTimer() - _t0;
+            if (_frames > 0 && ms > 0) {
+                System.println("[Caliber] " + _frames + " frame " + ms + "ms fps=" + (_frames * 1000.0 / ms).format("%.1f")
+                    + " draw=" + (_drawMs.toFloat() / _frames).format("%.1f") + "ms max=" + _maxMs + "ms");
+            }
+        }
+    }
+
+    function onFrame() as Void {
+        WatchUi.requestUpdate();
+    }
+
+    //! Buffer dial seukuran layar, atau null kalau graphics pool penuh (dial digambar langsung, detik per detik).
+    function buffer() as Graphics.BufferedBitmap? {
+        if (_buf == null) {
+            try {
+                _buf = Graphics.createBufferedBitmap({:width => 2 * C, :height => 2 * C}).get() as Graphics.BufferedBitmap?;
+                _key = "";
+                _topKey = "";
+                _tick = null;
+            } catch (e) {
+            }
+        }
+        return _buf;
     }
 
     function onEnterSleep() as Void {
         _awake = false;
+        stopSweep();
         WatchUi.requestUpdate();
     }
 
     // ---------------------------------------------------------------- gambar
 
     function onUpdate(dc as Graphics.Dc) as Void {
+        var began = System.getTimer();
+        var clock = System.getClockTime();
+        var h = clock.hour;
+        var m = clock.min;
+        var s = clock.sec;
+        // Detik pecahan; -1 = tanpa jarum detik. Dipanggil juga saat tidur supaya fasenya tetap cocok.
+        var f = _sweep.at(s, began) / 1000.0;
+        if (Sample.CLOCK >= 0) {
+            h = Sample.CLOCK / 100;
+            m = Sample.CLOCK % 100;
+            s = Sample.SEC;
+            f = s.toFloat();
+        }
+        // Jarum menit ikut merayap; di always-on (sekali per menit) tepat di menitnya.
+        var mf = Sweep.minute(m, s, _awake ? f : -1.0);
+        _hDeg = Geo.hourDeg(h, mf);
+        _mDeg = Geo.minDeg(mf);
+        _m0 = Geo.minDeg(m);
+        _m1 = _m0 + 6.0;
+
+        if (!_awake && System.getDeviceSettings().requiresBurnInProtection) {
+            clear(dc);
+            drawAod(dc, m);
+            return;
+        }
+
+        startSweep();
+        var buf = buffer();
+        if (buf == null) {
+            clear(dc);
+            drawFace(dc, true);
+        } else {
+            // Isi dial cuma dicek sekali per detik; frame lain tinggal menyalin buffer.
+            var tick = (h * 60 + m) * 60 + s;
+            if (_tick == null || tick != _tick) {
+                _tick = tick;
+                drawFace(buf.getDc(), false);
+            }
+            dc.drawBitmap(0, 0, buf);
+            if (dc has :setAntiAlias) {
+                dc.setAntiAlias(true);
+            }
+        }
+        drawHands(dc, _awake ? f : -1.0);
+        var took = System.getTimer() - began;
+        _frames++;
+        _drawMs += took;
+        _maxMs = took > _maxMs ? took : _maxMs;
+    }
+
+    function clear(dc as Graphics.Dc) as Void {
         if (dc has :setAntiAlias) {
             dc.setAntiAlias(true);
         }
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
+    }
 
-        var clock = System.getClockTime();
-        var h = clock.hour;
-        var m = clock.min;
-        var s = clock.sec;
-        if (Sample.CLOCK >= 0) {
-            h = Sample.CLOCK / 100;
-            m = Sample.CLOCK % 100;
-            s = Sample.SEC;
-        }
-        if (!_awake) {
-            s = -1;
-        }
-        _hDeg = Geo.hourDeg(h, m);
-        _mDeg = Geo.minDeg(m);
-
+    //! Semua yang di bawah jarum. all = gambar semuanya (dc layar); selain itu cuma bagian yang berubah (dc buffer).
+    function drawFace(dc as Graphics.Dc, all as Boolean) as Void {
         var nowM = Time.now();
-        var now = nowM.value();
         var info = Gregorian.info(nowM, Time.FORMAT_SHORT);
         var dow = FaceText.dow(info.day_of_week as Number);
         var day = (info.day as Number).format("%d");
-
-        var q = _data.quota(now);
+        var q = _data.quota(nowM.value());
         var fam = _data.families();
         var tg = _data.tags();
         var same = fam[0] == fam[1];
         var vit = _data.vitals();
         var hr = vit[0];
         var batt = vit[1];
+        var k0 = marks(106, same);
+        var k1 = marks(284, same);
+        var topDim = minuteHits(C, 103, 121, 38);
+        var battDim = minuteHits(C, 276, 288, 40);
 
-        if (!_awake && System.getDeviceSettings().requiresBurnInProtection) {
-            drawAod(dc, m, q, same, tg, dow, day, hr, batt);
-            return;
+        // q[8] = umur dalam detik; yang tampil cuma teksnya, jadi dial nggak perlu digambar ulang tiap detik.
+        var key = q.slice(0, 8).toString() + FaceText.age(q[8]) + fam + tg + batt + "," + k0 + k1 + battDim;
+        var topKey = dow + day + "," + hr + topDim;
+        if (all || !key.equals(_key)) {
+            clear(dc);
+            drawDial(dc);
+            drawSub(dc, 106, q[0], q[1] == 1, q[2], q[3] == 1, fam[0] * 2, tg[0], same, k0);
+            drawSub(dc, 284, q[4], q[5] == 1, q[6], q[7] == 1, fam[1] * 2, tg[1], same, k1);
+            drawBottom(dc, batt, q[8], battDim);
+            drawTop(dc, dow, day, hr, topDim);
+        } else if (!topKey.equals(_topKey)) {
+            // Blok atas nggak bersinggungan dengan subdial maupun tick, jadi cukup kotaknya yang dihapus.
+            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+            dc.fillRectangle(C - 80, 48, 160, 76);
+            if (dc has :setAntiAlias) {
+                dc.setAntiAlias(true);
+            }
+            drawTop(dc, dow, day, hr, topDim);
         }
-
-        drawDial(dc);
-        drawSub(dc, 106, q[0], q[1] == 1, q[2], q[3] == 1, fam[0] * 2, tg[0], same);
-        drawSub(dc, 284, q[4], q[5] == 1, q[6], q[7] == 1, fam[1] * 2, tg[1], same);
-        drawTop(dc, dow, day, hr);
-        drawBottom(dc, batt, q[8]);
-        drawHands(dc, s);
+        _key = key;
+        _topKey = topKey;
     }
 
     function drawDial(dc as Graphics.Dc) as Void {
@@ -166,9 +309,9 @@ class T3FaceView extends WatchUi.WatchFace {
 
     //! Subdial kuota 5 jam. v = sisa 0..100 atau -1 (nggak ada data), week = sisa mingguan,
     //! logo = indeks _logo (0 Claude, 2 Gemini, 4 Codex, 6 Other). useTag = true saat dua slot satu
-    //! keluarga: logo kembar diganti tag 4 huruf di register subdial (keputusan juri 3/3 Opt A).
+    //! keluarga: logo kembar diganti tag 4 huruf di register subdial (keputusan juri 3/3 Opt A). mark = marks().
     function drawSub(dc as Graphics.Dc, cx as Number, v as Number, est as Boolean, week as Number,
-            stale as Boolean, logo as Number, tag as String, useTag as Boolean) as Void {
+            stale as Boolean, logo as Number, tag as String, useTag as Boolean, mark as Number) as Void {
         var cy = C;
         var r = 60;
         var none = v < 0;
@@ -207,23 +350,22 @@ class T3FaceView extends WatchUi.WatchFace {
         }
 
         // Angka pindah ke atas hub (dan logo/tag ke bawah) kalau jarum jam/menit menimpa kotak angka.
-        var swap = hits(cx, cy + 20, cy + 50, 24);
+        var swap = (mark & 1) != 0;
+        var markHit = (mark & 2) != 0;
         var numY = swap ? cy - 14 : cy + 43;
         if (useTag) {
             // Tag 4 huruf register subdial (Roboto Condensed Medium 13 px, cap ~10 px, kecerahan ~180).
             // Saat swap, baseline cy+35 -> tepi atas cy+25, menjaga celah >= 7 px dari titik merah cy+14.
             var tagY = swap ? cy + 35 : cy - 23;
-            var tagHit = hits(cx, tagY - 11, tagY + 2, 20);
-            if (!(swap && tagHit)) {
-                Ink.tracked(dc, cx, tagY, _fTag, [tag], [(none || stale || tagHit) ? 0x5E6268 : 0xB4B8BE], 1.0);
+            if (!(swap && markHit)) {
+                Ink.tracked(dc, cx, tagY, _fTag, [tag], [(none || stale || markHit) ? 0x5E6268 : 0xB4B8BE], 1.0);
             }
         } else {
             var logoY = swap ? cy + 22 : cy - 37;
-            var logoHit = hits(cx, logoY, logoY + 18, 12);
             // Logo yang sudah pindah ke bawah dan masih tertimpa jarum disembunyikan (tepi alpha-nya
             // membentuk halo di sekitar jarum).
-            if (!(swap && logoHit)) {
-                dc.drawBitmap(cx - 9, logoY, _logo[logo + ((none || stale || logoHit) ? 1 : 0)]);
+            if (!(swap && markHit)) {
+                dc.drawBitmap(cx - 9, logoY, _logo[logo + ((none || stale || markHit) ? 1 : 0)]);
             }
         }
 
@@ -259,7 +401,7 @@ class T3FaceView extends WatchUi.WatchFace {
     }
 
     //! Blok atas: hari + tanggal, HR + BPM, gelombang jantung.
-    function drawTop(dc as Graphics.Dc, dow as String, day as String, hr as Number?) as Void {
+    function drawTop(dc as Graphics.Dc, dow as String, day as String, hr as Number?, dim as Boolean) as Void {
         Ink.tracked(dc, C, 66, _fDate, [dow + " ", day], [0x9CA0A6, RH], 2.0);
 
         var none = hr == null;
@@ -281,7 +423,6 @@ class T3FaceView extends WatchUi.WatchFace {
             dc.fillCircle(x0 + 72, y, 1.5);
             return;
         }
-        var dim = Geo.handHits(_mDeg, 168, C, 103, 121, 38);
         var e1 = Ecg.STYLE == 1;
         var p = Ecg.points(x0, 72, y, 10, e1 ? 1 : Ecg.beats(hr as Number));
         // Warna [ekor, tengah, kepala, titik]; redup = tabel lineDim mockup (ekor diskalakan ikut #502C22).
@@ -299,10 +440,9 @@ class T3FaceView extends WatchUi.WatchFace {
 
     //! Blok bawah: 10 bar baterai, angka, label PWR / LOW / umur data kuota.
     //! age = umur provider basi paling tua (detik), 0 kalau nggak ada yang basi.
-    function drawBottom(dc as Graphics.Dc, v as Number, age as Number) as Void {
+    function drawBottom(dc as Graphics.Dc, v as Number, age as Number, dim as Boolean) as Void {
         var stale = age > 0;
         var bc = FaceText.battColor(v);
-        var dim = Geo.handHits(_mDeg, 168, C, 276, 288, 40);
         var lit = (v + 5) / 10;
         lit = lit > 10 ? 10 : (lit < 1 && v > 0 ? 1 : lit);
         var x0 = C - 36.0;
@@ -322,25 +462,60 @@ class T3FaceView extends WatchUi.WatchFace {
         Ink.tracked(dc, C, 330, _fLbl, [lbl], [lc], 2.4);
     }
 
-    //! Jarum blok H3: halo hitam 3 px, ujung menit 10 px terakota, detik cuma saat bangun.
-    function drawHands(dc as Graphics.Dc, sec as Number) as Void {
-        handBar(dc, _hDeg, 95, 3.25, 12, false);
-        handBar(dc, _mDeg, 168, 2.0, 15, true);
+    //! Jarum blok H3: halo hitam 3 px, ujung menit 10 px terakota. Pangkalnya berhenti di poros
+    //! cincin, tanpa buntut. Detik (cuma saat bangun): garis tipis + ekor cahaya di tepi, seperti sapuan monitor EKG.
+    function drawHands(dc as Graphics.Dc, sec as Float) as Void {
+        handBar(dc, _hDeg, 95, 3.25, false);
+        handBar(dc, _mDeg, 168, 2.0, true);
         if (sec >= 0) {
+            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+            dc.fillPolygon(Ink.rect(C, C, sec * 6, -26, 182, 2.4));
             dc.setColor(TC, Graphics.COLOR_TRANSPARENT);
-            dc.fillPolygon(Ink.rect(C, C, sec * 6, -24, 184, 0.7));
+            dc.fillPolygon(Ink.rect(C, C, sec * 6, -24, 190, 0.9));
+            drawTrail(dc, sec * 6);
         }
         dc.setColor(RH, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(C, C, 6.5);
-        dc.setColor(sec >= 0 ? TC : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(C, C, 2.5);
+        dc.fillCircle(C, C, 7.5);
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(C, C, 5);
+        dc.setColor(sec >= 0 ? TC : RH, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(C, C, 3);
     }
 
-    function handBar(dc as Graphics.Dc, deg as Float, len as Number, hw as Float, tail as Number, tip as Boolean) as Void {
+    //! Ruas demi ruas dari ekor ke ujung. Titiknya diputar 4 derajat tiap ruas (cos/sin tetap), jadi satu frame cuma
+    //! butuh satu sin dan satu cos.
+    function drawTrail(dc as Graphics.Dc, deg as Float) as Void {
+        var n = TRAIL;
+        if (_timer != null) {
+            var dt = System.getTimer() - _t0;
+            if (dt >= 0 && dt < GROW_MS) {
+                n = TRAIL * dt / GROW_MS;
+            }
+        }
+        var a = Math.toRadians(deg - 4 * n);
+        var x = Math.sin(a);
+        var y = -Math.cos(a);
+        for (var i = n - 1; i >= 0; i--) {
+            var nx = x * 0.9975641 - y * 0.0697565;
+            var ny = x * 0.0697565 + y * 0.9975641;
+            dc.setColor(_trail[i], Graphics.COLOR_TRANSPARENT);
+            dc.fillPolygon([
+                [C + 190 * x, C + 190 * y], [C + 192 * x, C + 192 * y],
+                [C + 192 * nx, C + 192 * ny], [C + 190 * nx, C + 190 * ny]
+            ] as Array<Graphics.Point2D>);
+            x = nx;
+            y = ny;
+        }
+        // Kepala terang, sama dengan kepala gelombang jantung.
+        dc.setColor(0xF2C4B4, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(C + 191 * x, C + 191 * y, 2.5);
+    }
+
+    function handBar(dc as Graphics.Dc, deg as Float, len as Number, hw as Float, tip as Boolean) as Void {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(Ink.rect(C, C, deg, -tail - 3, len + 3, hw + 3));
+        dc.fillPolygon(Ink.rect(C, C, deg, 0, len + 3, hw + 3));
         dc.setColor(RH, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(Ink.rect(C, C, deg, -tail, len, hw));
+        dc.fillPolygon(Ink.rect(C, C, deg, 0, len, hw));
         if (tip) {
             dc.setColor(TC, Graphics.COLOR_TRANSPARENT);
             dc.fillPolygon(Ink.rect(C, C, deg, len - 10, len, hw));
@@ -348,10 +523,20 @@ class T3FaceView extends WatchUi.WatchFace {
     }
 
     //! Always-on (AMOLED, requiresBurnInProtection): sedikit piksel menyala, semua digeser tiap menit.
-    //! q = Dial.quota (basi dinilai per provider). Saat 2 slot satu keluarga, tag 4 huruf ikut tampil
-    //! redup (aturan swap & sembunyi sama) supaya akun tetap terbedakan tanpa membangunkan jam.
-    function drawAod(dc as Graphics.Dc, m as Number, q as Array<Number>, useTag as Boolean, tg as Array<String>,
-            dow as String, day as String, hr as Number?, batt as Number) as Void {
+    //! Saat 2 slot satu keluarga, tag 4 huruf ikut tampil redup (aturan swap & sembunyi sama) supaya akun tetap
+    //! terbedakan tanpa membangunkan jam.
+    function drawAod(dc as Graphics.Dc, m as Number) as Void {
+        var nowM = Time.now();
+        var info = Gregorian.info(nowM, Time.FORMAT_SHORT);
+        var dow = FaceText.dow(info.day_of_week as Number);
+        var day = (info.day as Number).format("%d");
+        var q = _data.quota(nowM.value());
+        var fam = _data.families();
+        var tg = _data.tags();
+        var useTag = fam[0] == fam[1];
+        var vit = _data.vitals();
+        var hr = vit[0];
+        var batt = vit[1];
         var off = Shift.offset(m);
         var cx = C + off[0];
         var cy = C + off[1];
@@ -377,11 +562,12 @@ class T3FaceView extends WatchUi.WatchFace {
             }
             // Sama dengan mode aktif: angka pindah ke atas pusat subdial kalau tertimpa jarum, tanda
             // perkiraan "~" superskrip di kiri angka. Data basi diredupkan.
-            var swap = hits(baseX, C + 20, C + 50, 24);
+            var mark = marks(baseX, useTag);
+            var swap = (mark & 1) != 0;
             var ny = cy + (swap ? -14 : 43);
             if (useTag) {
                 var ty = cy + (swap ? 35 : -23);
-                var th = hits(baseX, C + (swap ? 24 : -34), C + (swap ? 37 : -21), 20);
+                var th = (mark & 2) != 0;
                 if (!(swap && th)) {
                     Ink.tracked(dc, sx, ty, _fTag, [tg[i]], [(v < 0 || old || th) ? 0x4A4A47 : 0x6E7278], 1.0);
                 }
@@ -430,7 +616,23 @@ class T3FaceView extends WatchUi.WatchFace {
     // ---------------------------------------------------------------- helper gambar
 
     function hits(boxCx as Number, top as Number, bottom as Number, halfW as Number) as Boolean {
-        return Geo.handHits(_hDeg, 95, boxCx, top, bottom, halfW) || Geo.handHits(_mDeg, 168, boxCx, top, bottom, halfW);
+        return Geo.handHits(_hDeg, 95, boxCx, top, bottom, halfW) || minuteHits(boxCx, top, bottom, halfW);
+    }
+
+    //! Jarum menit merayap 6 derajat per menit: kotak dianggap tertimpa kalau kena di awal, tengah, atau akhir menit
+    //! ini, jadi tata letaknya cuma bisa berubah saat menit berganti.
+    function minuteHits(boxCx as Number, top as Number, bottom as Number, halfW as Number) as Boolean {
+        return Geo.handHits(_m0, 168, boxCx, top, bottom, halfW) || Geo.handHits(_m0 + 3.0, 168, boxCx, top, bottom, halfW)
+            || Geo.handHits(_m1, 168, boxCx, top, bottom, halfW);
+    }
+
+    //! Jarum di atas satu subdial: bit 1 = menimpa angka (angka dan logo/tag bertukar tempat), bit 2 = menimpa
+    //! logo/tag di tempatnya sekarang.
+    function marks(cx as Number, useTag as Boolean) as Number {
+        var swap = hits(cx, C + 20, C + 50, 24);
+        var hit = useTag ? hits(cx, C + (swap ? 24 : -34), C + (swap ? 37 : -21), 20)
+            : hits(cx, C + (swap ? 22 : -37), C + (swap ? 40 : -19), 12);
+        return (swap ? 1 : 0) + (hit ? 2 : 0);
     }
 
     //! Jarum subdial: trapesium dari ekor (lebar 2*hw) ke ujung selebar 2*TIP_HW. Ujung runcing murni

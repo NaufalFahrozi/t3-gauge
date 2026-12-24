@@ -61,6 +61,7 @@ A calm, horological bi-compax chronograph built so you can check your AI runway 
 
 - **Multi-provider &amp; 4-char same-family registers:** supports 4 monochrome icon families (**Claude**, **Gemini**, **Codex/OpenAI**, and a neutral hexagon fallback). When your Left &amp; Right slots are different families, the subdials stay logo-only with zero text; when both slots share a family (e.g., two Antigravity accounts), the duplicate icon is replaced inside each subdial by its uppercase **4-character provider nickname** in Roboto Condensed Medium (`13 px`), following the exact same hand-collision swap and Always-On rules.
 - **Color discipline:** red is reserved exclusively for critical AI quota (`≤ 10%` left or the weekly critical dot). High heart rate shifts to warm terracotta (`≥ 145 BPM`) and low battery shifts to amber (`≤ 20%`) / orange `LOW` (`≤ 10%`).
+- **Super-smooth sweeping second hand:** redrawn 20 times a second while the screen is awake (about 1 px per step at the tip), with a bright head and an 8-second light trail around the edge. The minute hand creeps along with it, and the always-on screen stays still to save power.
 - **Sweeping EKG trace:** scales cleanly with heart rate—`1` beat resting (`< 75`), `2` beats active (`75–124`), `3` beats intense (`≥ 125`), and a flat grey line when off-wrist.
 - **Zero-obstruction legibility:** rhodium block hands carry a `3 px` black halo, bars and EKG dim automatically when the minute hand sweeps across them, and subdial numerals flip above the pinion whenever a hand crosses the bottom of a subdial.
 - **Weekly critical dot:** when a provider's 7-day quota drops to `≤ 10%` left, a small red dot appears on that subdial's vertical axis, right under the needle pivot and above the number, so it sits symmetrically on the dial.
@@ -199,7 +200,7 @@ Measured on a real **Garmin Forerunner 165** (`fw 29.52`, Connect IQ `5.2.0`, ru
 | **Watch face extra fetches** | `0` | Reads app's private v3 complication (`shared/Quota.mc`) |
 | **Snapshot payload** | `~450 B` PUT (3 providers) | Single Redis key (`≤ 2 KB`); piggybacked diagnostics header `≤ 240 B` |
 | **Monthly cloud usage** | `~56K / 500K` Redis cmds | Free tier on Vercel + Upstash ([math](docs/kuota-layanan.md)) |
-| **Automated tests** | `238` tests passing | `96` Node + `59` endpoint + `83` Connect IQ Run No Evil (`22` app + `30` Caliber + `31` Halo) |
+| **Automated tests** | `241` tests passing | `96` Node + `59` endpoint + `86` Connect IQ Run No Evil (`22` app + `33` Caliber + `31` Halo) |
 
 ---
 
