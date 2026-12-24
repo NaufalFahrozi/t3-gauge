@@ -15,7 +15,8 @@ import Toybox.Time;
 //!   nf         jumlah notifikasi yang ditampilkan
 //!   nk/nt      notifikasi terakhir: "<provider c/g><jenis a/r/w><persen>" (mis. "ca93") / waktunya.
 //!              Jenis: a = peringatan ambang 5h, r = reset 5h ("Ready to use"), w = reset 5h tapi 7d
-//!              masih >= 90%. Persen = persen TERPAKAI 5h (menu Diagnostics menampilkannya sebagai
+//!              masih >= 90%, l = peringatan limit mingguan, b = reset mingguan (sejak 0.8.0).
+//!              Persen = persen TERPAKAI window itu (menu Diagnostics menampilkannya sebagai
 //!              sisa); dihilangkan kalau nggak diketahui (-1).
 //!   bs         jumlah background yang melewati request karena HP terputus (BLE skip)
 //!   ms/mx      latency fetch terakhir / maksimum (ms, dibatasi 0..119999)
@@ -24,8 +25,9 @@ import Toybox.Time;
 //!   le/let     kode error terakhir / waktunya (detik Unix), cuma ada kalau pernah error
 //!   ec         {"<kode>" => jumlah}, maks 10 kode unik (kode baru setelah penuh nggak dicatat)
 //!   ev         [[ts, src, code, ms(, prov)], ...] maks 16, TERBARU DI BELAKANG. src "b"/"g"/"a" =
-//!              fetch, "n" = notifikasi (code 1 = peringatan, 2 = reset, 3 = reset tapi 7d tinggi;
-//!              ms = persen terpakai 5h; elemen ke-5 = provider "c"/"g", sejak 0.3.3)
+//!              fetch, "n" = notifikasi (code 1 = peringatan, 2 = reset, 3 = reset tapi 7d tinggi,
+//!              4 = limit mingguan, 5 = reset mingguan;
+//!              ms = persen terpakai; elemen ke-5 = provider "c"/"g", sejak 0.3.3)
 //!
 //!
 //! Counter UI di key Storage terpisah (bukan di "dg", supaya penulisnya cuma satu proses dan nggak ada
@@ -40,7 +42,7 @@ import Toybox.Time;
 //! kalau file itu sudah dibuat (SDK docs Core_Topics/Debugging; `node watch/logs.mjs --enable`).
 (:background :glance)
 module Diag {
-    const APP_VERSION = "0.7.0";
+    const APP_VERSION = "0.8.0";
     const MAX_EV = 16;
     const MAX_EC = 10;
     //! Anggaran header X-T3G-Diag (server menolak > 256 byte; sisa 16 byte untuk jaga-jaga).
@@ -135,8 +137,8 @@ module Diag {
         }
     }
 
-    //! prov "c"/"g"; kind 1 = peringatan ambang 5h, 2 = reset 5h, 3 = reset 5h tapi 7d >= 90%;
-    //! pct = persen TERPAKAI 5h, sama dengan kontrak telemetri lama (-1 = nggak diketahui; > 100 dipotong
+    //! prov "c"/"g"; kind 1 = peringatan ambang 5h, 2 = reset 5h, 3 = reset 5h tapi 7d >= 90%,
+    //! 4 = peringatan limit mingguan, 5 = reset mingguan; pct = persen TERPAKAI window itu, sama dengan kontrak telemetri lama (-1 = nggak diketahui; > 100 dipotong
     //! ke 100 supaya lolos validasi server). Tampilan sisa cuma di menu Diagnostics.
     function recordNotif(prov as String, kind as Number, pct as Number) as Void {
         try {
@@ -146,7 +148,7 @@ module Diag {
             var d = read();
             var now = Time.now().value();
             bump(d, "nf");
-            d.put("nk", prov + (kind == 1 ? "a" : (kind == 2 ? "r" : "w")) + (pct >= 0 ? pct.toString() : ""));
+            d.put("nk", prov + "arwlb".substring(kind - 1, kind) + (pct >= 0 ? pct.toString() : ""));
             d.put("nt", now);
             save(d, [now, "n", kind, pct, prov]);
             System.println("[T3G " + now + "] n " + prov + kind + " " + pct + "%");

@@ -239,6 +239,9 @@ describe('parseDiagHeader', () => {
     assert.deepEqual(parseDiagHeader('v=1;nk=cw0'), { v: 1, nk: 'cw0' });
     assert.deepEqual(parseDiagHeader('v=1;nk=xa92'), { v: 1, nk: 'xa92' });
     assert.deepEqual(parseDiagHeader('v=1;nk=or'), { v: 1, nk: 'or' });
+    assert.deepEqual(parseDiagHeader('v=1;nk=gl100'), { v: 1, nk: 'gl100' });
+    assert.deepEqual(parseNotifCode('gb0'), { provider: 'gemini', kind: 'weekly-reset', pct: 0 });
+    assert.equal(parseNotifCode('gz0'), null);
   });
 
   it('checks extreme wt and 9-digit pv/ux values', () => {

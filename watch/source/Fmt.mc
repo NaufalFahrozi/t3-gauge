@@ -41,6 +41,13 @@ module Fmt {
         return left <= 0 ? "" : durationText(left);
     }
 
+    //! Kapan limit mingguan reset, untuk baris reset halaman 1: "14h" kalau < 1 hari, selebihnya waktu lokal
+    //! "Sun 19:13" / "Dec 31" (hitungan "2d" terlalu kasar untuk tahu kapan bisa pakai lagi).
+    function weekResetText(w as Array?) as String {
+        var at = Store.resetAt(w);
+        return at - now() >= 86400 ? whenText(at) : resetText(w);
+    }
+
     //! "<1m", "45m", "2h14m", "14h" (menit dibuang mulai 10 jam supaya muat di layar bulat), "3d".
     function durationText(sec as Number) as String {
         if (sec < 60) {

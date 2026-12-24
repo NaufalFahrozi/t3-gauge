@@ -179,16 +179,22 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
 
         var s = Store.window(prov, "s");
         var w = Store.window(prov, "w");
-        // Perkiraan setelah reset (Store.isEst) digambar redup seperti data lama.
-        bar(dc, barX, y - 6, barW, 8, Store.pct(s), stale || Store.isEst(s));
-        bar(dc, barX, y + 7, barW, 6, Store.pct(w), stale || Store.isEst(w));
+        var week = Store.weekRules(prov);
+        // Perkiraan setelah reset (Store.isEst) digambar redup seperti data lama. Bar 5 jam juga redup kalau
+        // mingguannya habis; akun yang cuma punya limit mingguan = satu bar di tengah.
+        if (week && Store.pct(s) < 0) {
+            bar(dc, barX, y, barW, 8, Store.pct(w), stale || Store.isEst(w));
+        } else {
+            bar(dc, barX, y - 6, barW, 8, Store.pct(s), stale || week || Store.isEst(s));
+            bar(dc, barX, y + 7, barW, 6, Store.pct(w), stale || Store.isEst(w));
+        }
 
         // Angka utama SELALU tampil (di jam asli, mengganti persen dengan waktu reset bikin angkanya
-        // hilang tepat saat paling penting): sisa sesi 5 jam, atau sisa window penentu kalau
+        // hilang tepat saat paling penting): sisa window utama (Store.mainWindow), atau sisa window penentu kalau
         // mingguan yang lebih genting. Mulai 70% terpakai (sisa <= 30%), waktu reset ditambahkan.
         var full = Store.fullest(prov);
         var pf = Store.pct(full);
-        var head = (pf >= 70) ? full : s;
+        var head = (pf >= 70) ? full : (week ? w : s);
         var ph = Store.pct(head);
         var x = barX + barW + 6;
         if (stale) {

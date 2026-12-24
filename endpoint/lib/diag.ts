@@ -43,7 +43,7 @@ export interface DiagFields {
   ver?: string;
   /** Watch clock (`Time.now()`, Unix sec) when the header was built; `rx - wt` = clock skew. */
   wt?: number;
-  /** Last notification: provider `c`/`g`/`x`/`o` + kind `a` (5h threshold alert), `r` (5h reset), `w` (5h reset while 7d >= 90%) + optional percent. */
+  /** Last notification: provider `c`/`g`/`x`/`o` + kind `a` (5h threshold alert), `r` (5h reset), `w` (5h reset while 7d >= 90%), `l` (weekly limit alert), `b` (weekly reset) + optional percent. */
   nk?: string;
   /** When the last notification was shown (Unix sec). */
   nt?: number;
@@ -100,7 +100,7 @@ const FIELD_SPECS: Readonly<Record<keyof DiagFields, FieldSpec>> = {
   let: UNIX_SEC,
   ver: { kind: 'str', pattern: /^[0-9A-Za-z._-]{1,16}$/ },
   wt: UNIX_SEC,
-  nk: { kind: 'str', pattern: /^[cgxo][arw](?:100|[1-9]?\d)?$/ },
+  nk: { kind: 'str', pattern: /^[cgxo][arwlb](?:100|[1-9]?\d)?$/ },
   nt: UNIX_SEC,
   bs: COUNTER,
   al: { kind: 'int', min: 0, max: 1 },
@@ -216,14 +216,14 @@ export function sanitizeDiagEntry(value: unknown): DiagEntry | null {
   return entry;
 }
 
-export type NotifKind = 'alert' | 'reset' | 'reset-weekly-high';
+export type NotifKind = 'alert' | 'reset' | 'reset-weekly-high' | 'weekly-alert' | 'weekly-reset';
 
 export interface LastNotif {
   /** Raw `nk` value, e.g. `ca93`. */
   code: string;
   provider: 'claude' | 'gemini' | 'codex' | 'other';
   kind: NotifKind;
-  /** 5-hour percent when the notification was shown, or null if unknown. */
+  /** Used percent of that window when the notification was shown, or null if unknown. */
   pct: number | null;
   /** When it was shown (watch clock, Unix sec), or null if not sent. */
   at: number | null;
@@ -268,6 +268,8 @@ const NOTIF_KINDS: Record<string, NotifKind> = {
   a: 'alert',
   r: 'reset',
   w: 'reset-weekly-high',
+  l: 'weekly-alert',
+  b: 'weekly-reset',
 };
 
 const NOTIF_PROVIDERS: Record<string, LastNotif['provider']> = {
@@ -279,7 +281,7 @@ const NOTIF_PROVIDERS: Record<string, LastNotif['provider']> = {
 
 /** Translates an `nk` value (`ca93`, `gr`, `xa92`, `or`), or null when malformed. */
 export function parseNotifCode(nk: string): Pick<LastNotif, 'provider' | 'kind' | 'pct'> | null {
-  const m = /^([cgxo])([arw])(\d{1,3})?$/.exec(nk);
+  const m = /^([cgxo])([arwlb])(\d{1,3})?$/.exec(nk);
   if (!m) return null;
   const provider = NOTIF_PROVIDERS[m[1] ?? ''];
   const kind = NOTIF_KINDS[m[2] ?? ''];

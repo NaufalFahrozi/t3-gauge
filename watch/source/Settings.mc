@@ -38,7 +38,7 @@ module SettingsMenu {
             m.addItem(new WatchUi.MenuItem("Left slot", Slots.nameOf(pair[0]), :slot0, null));
             m.addItem(new WatchUi.MenuItem("Right slot", Slots.nameOf(pair[1]), :slot1, null));
         }
-        m.addItem(new WatchUi.ToggleMenuItem("Alerts", "5h limit & reset", :alerts, Prefs.alertsOn(), null));
+        m.addItem(new WatchUi.ToggleMenuItem("Alerts", "Limits & resets", :alerts, Prefs.alertsOn(), null));
         m.addItem(new WatchUi.MenuItem("Alert at", atText(Prefs.alertAt()), :at, null));
         m.addItem(new WatchUi.MenuItem("Diagnostics", DiagMenu.summary(Diag.read()), :diag, null));
         WatchUi.pushView(m, new SettingsDelegate(m), WatchUi.SLIDE_UP);
@@ -126,7 +126,7 @@ module SlotPickerMenu {
             var p = all[i];
             var pid = Slots.idOf(p);
             var fam = Slots.familyLabel(Slots.familyOf(p));
-            var pct = Store.pctText(Store.window(p, "s"));
+            var pct = Store.pctText(Store.mainWindow(p));
             var sub = fam + " · " + pct + (pid.equals(curId) ? " *" : "");
             m.addItem(new WatchUi.MenuItem(Slots.nameOf(p), sub, pid, null));
         }
@@ -216,7 +216,7 @@ module DiagMenu {
         var pct = k.substring(2, k.length());
         var used = (pct != null) ? (pct as String).toNumber() : null;
         var what = ch[1] == 'a' ? ((used != null && (used as Number) >= 0) ? Alerts.leftText(used as Number) + " left" : "alert")
-                                : (ch[1] == 'w' ? "7d low" : "reset");
+                                : (ch[1] == 'w' ? "7d low" : (ch[1] == 'l' ? "7d limit" : (ch[1] == 'b' ? "7d reset" : "reset")));
         return name + " " + what + " · " + ago(Diag.num(d, "nt"));
     }
 
@@ -287,6 +287,12 @@ module DiagMenu {
             var p = (e.size() >= 5 && e[4] instanceof String) ? (e[4] as String).toUpper() + " " : "";
             if (code == 3) {
                 return p + "reset · 7d low";
+            }
+            if (code == 4) {
+                return p + "7d · " + Alerts.leftText(v) + " left";
+            }
+            if (code == 5) {
+                return p + "7d reset";
             }
             return p + (code == 1 ? "alert" : "reset") + (v >= 0 ? " · " + Alerts.leftText(v) + " left" : "");
         }

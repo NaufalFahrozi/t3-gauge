@@ -16,14 +16,26 @@ import Toybox.Time.Gregorian;
 //! notifikasi nggak ikut termuat di glance. Helper format waktu di sini juga dipakai app penuh
 //! (app memuat semua kode).
 //!
-//! Isi Storage "al": "c"/"g" = waktu reset window yang sudah diberi peringatan (-1 kalau nggak
-//! diketahui), "m" = bit provider yang notifikasinya mungkin masih ada di jam (1 Claude, 2 Gemini),
+//! Sejak v0.8.0 limit mingguan juga diberi tahu: sekali saat habis (atau, untuk akun yang cuma punya limit
+//! mingguan, saat melewati ambang), dan sekali saat bisa dipakai lagi. Selama mingguan habis, notifikasi
+//! 5 jam provider itu diam karena kuotanya toh nggak bisa dipakai.
+//!
+//! Isi Storage "al": <instanceId> = waktu reset sesi 5 jam yang sudah diberi peringatan (-1 kalau nggak
+//! diketahui), "<instanceId>#w" = sama untuk limit mingguan, "m" = bit provider yang notifikasinya mungkin masih ada di jam (1 Claude, 2 Gemini),
 //! "mt" = waktu notifikasi terakhir.
 (:background)
 module Alerts {
     //! Notifikasi provider lain yang lebih tua dari ini dianggap sudah basi (window 5 jamnya sudah
     //! lewat), jadi boleh ikut terhapus :dismissPrevious.
     const KEEP_SEC = 18000;
+    //! Waktu reset mingguan yang bergeser kurang dari ini = window yang sama (T3 bisa menghitung ulang).
+    const WEEK_SAME_SEC = 21600;
+    // Hasil weekStep().
+    const WEEK_NONE = 0;
+    const WEEK_ALERT = 1;
+    const WEEK_BACK = 2;
+    const WEEK_MARK = 3;    // simpan waktu reset yang baru diketahui, tanpa notifikasi
+    const WEEK_FORGET = 4;  // window berganti diam-diam
 
     function check(data as Dictionary) as Void {
         if (!Prefs.alertsOn() || !(Toybox has :Notifications)) {
@@ -73,6 +85,11 @@ module Alerts {
         var name = Slots.nameOf(prov);
         var key = id.length() > 0 ? id : fam;
         var s = prov.get("s");
+        var nowW = Time.now().value();
+        // Akun yang cuma punya limit mingguan diperingatkan di ambang yang sama dengan sesi 5 jam.
+        if (weekAlert(state, data, all, idx, Usable.used(s, nowW) >= 0 ? 100 : at, nowW)) {
+            return true;
+        }
         if (!(s instanceof Array) || s.size() < 2 || !(s[0] instanceof Number) || !(s[1] instanceof Number)) {
             return false;
         }
@@ -101,6 +118,15 @@ module Alerts {
                 pw = w[0] as Number;
                 wReset = (wr instanceof Number) ? wr as Number : 0;
             }
+        }
+        if (pw >= 100) {
+            // Mingguan habis: "5h low" / "Ready to use" sama-sama nggak berguna. Jejak sesi lama dibuang.
+            if (prev instanceof Number && (((prev as Number) > 0 && (prev as Number) <= now) || (p >= 0 && p < 50))) {
+                state.remove(key);
+                state.remove(fam);
+                return true;
+            }
+            return false;
         }
         if (p >= at && (reset == 0 || reset > now)) {
             // Waktu reset nggak diketahui: persen terpakai tinggi dari data basi bisa saja sudah reset, jadi
@@ -174,6 +200,84 @@ module Alerts {
             return true;
         }
         return false;
+    }
+
+    //! Keputusan notifikasi mingguan (murni, supaya bisa dites). prev = waktu reset yang sudah diperingatkan
+    //! (null belum pernah, -1 nggak diketahui), pw = persen terpakai (-1 nggak ada / reset sudah lewat).
+    function weekStep(prev as Object?, pw as Number, reset as Number, at as Number, now as Number) as Number {
+        var had = prev instanceof Number;
+        var p = had ? prev as Number : 0;
+        if (pw >= at) {
+            if (had && p == -1) {
+                return reset > 0 ? WEEK_MARK : WEEK_NONE;
+            }
+            return (had && (reset <= 0 || (reset - p).abs() < WEEK_SAME_SEC)) ? WEEK_NONE : WEEK_ALERT;
+        }
+        if (!had) {
+            return WEEK_NONE;
+        }
+        if ((p > 0 && p <= now) || (pw >= 0 && pw < 50)) {
+            return WEEK_BACK;
+        }
+        return pw >= 0 ? WEEK_FORGET : WEEK_NONE;
+    }
+
+    //! Limit mingguan satu provider; true kalau state berubah (notifikasi tampil atau jejak diperbarui).
+    function weekAlert(state as Dictionary, data as Dictionary, all as Array<Dictionary>, idx as Number, at as Number, now as Number) as Boolean {
+        var prov = all[idx];
+        var fam = Slots.familyOf(prov);
+        var id = Slots.idOf(prov);
+        var key = id + "#w";
+        var w = prov.get("w");
+        var pw = Usable.used(w, now);
+        var reset = 0;
+        if (pw >= 0) {
+            var r = (w as Array)[1];
+            reset = (r instanceof Number) ? r as Number : 0;
+            if (reset > 0 && reset <= now) {
+                pw = -1;
+            }
+        }
+        var step = weekStep(state.get(key), pw, reset, at, now);
+        if (step == WEEK_NONE) {
+            return false;
+        }
+        if (step == WEEK_FORGET) {
+            state.remove(key);
+            return true;
+        }
+        var mark = reset > 0 ? reset : -1;
+        if (step == WEEK_MARK) {
+            state.put(key, mark);
+            return true;
+        }
+        var name = Slots.nameOf(prov);
+        if (step == WEEK_ALERT) {
+            // Tanpa waktu reset, angka tinggi dari data lama bisa saja sudah nggak berlaku.
+            if (reset == 0 && !fresh(prov, data, now)) {
+                return false;
+            }
+            if (!show(state, id, idx, now, name + " 7d · " + leftText(pw) + " left\n"
+                    + (reset > now ? "Resets " + whenText(reset) : (pw >= 100 ? "Limit reached" : "Running low")),
+                    "7d limit", alertIcon(fam, pw), joinLine(extraText(prov, fam, true), otherText(all, id, now)))) {
+                return false;
+            }
+            state.put(key, mark);
+            Diag.recordNotif(fam, 4, pw);
+            return true;
+        }
+        var ps = Usable.used(prov.get("s"), now);
+        var body = pw >= 0 ? "7d " + leftText(pw) + " left" : "Waiting for update";
+        if (ps >= 0) {
+            body = joinLine(body, "5h " + leftText(ps) + " left");
+        }
+        if (!show(state, id, idx, now, name + " 7d reset\n" + (ps >= 90 ? "5h only " + leftText(ps) + " left" : "Ready to use"),
+                "7d reset", resetIcon(fam, ps >= 90), body)) {
+            return false;
+        }
+        state.remove(key);
+        Diag.recordNotif(fam, 5, pw);
+        return true;
     }
 
     //! true kalau T3 mengecek provider ini <= 30 menit lalu (`k`, fallback `t` snapshot).
@@ -339,7 +443,7 @@ module Alerts {
         if (bestPw >= 90) {
             return otherName + " " + (bestPs >= 90 && bestPs > bestPw ? "5h " + leftText(bestPs) : "7d " + leftText(bestPw));
         }
-        return bestPs >= 0 ? otherName + " 5h " + leftText(bestPs) : "";
+        return otherName + (bestPs >= 0 ? " 5h " + leftText(bestPs) : " 7d " + leftText(bestPw));
     }
 
     //! Ikon peringatan (sisa, seperti cincin app): busur amber 18% (80-89% terpakai, saat ambang 80%),

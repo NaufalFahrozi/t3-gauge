@@ -1018,7 +1018,7 @@ export function formatHealthReport(report) {
 
 // ---------- helpers ----------
 
-const NOTIF_KIND_TEXT = { alert: '5h alert', reset: '5h reset', 'reset-weekly-high': '5h reset, 7d still high' };
+const NOTIF_KIND_TEXT = { alert: '5h alert', reset: '5h reset', 'reset-weekly-high': '5h reset, 7d still high', 'weekly-alert': '7d alert', 'weekly-reset': '7d reset' };
 
 const NOTIF_PROVIDER_NAME = { claude: 'Claude', gemini: 'Gemini', codex: 'Codex', other: 'Other' };
 

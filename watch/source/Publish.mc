@@ -20,7 +20,7 @@ module Publish {
             return [null, null, ""];
         }
         var pair = Slots.resolvePair(snap);
-        var payload = Quota.encodeSlots(snap, pair[0], pair[1], Quota.FAM_CLAUDE, "CLAU", Quota.FAM_GEMINI, "GEMI");
+        var payload = Quota.encodeSlots(snap, pair[0], pair[1], Quota.FAM_CLAUDE, "CLAU", Quota.FAM_GEMINI, "GEMI", now);
         var d = Quota.decode(payload);
         if (d == null) {
             return [null, null, ""];

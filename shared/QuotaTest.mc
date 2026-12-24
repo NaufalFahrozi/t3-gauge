@@ -29,7 +29,7 @@ function sampleSnap() as Dictionary {
 
 (:test)
 function test_encode_decode_roundtrip(logger as Logger) as Boolean {
-    var s = Quota.encode(sampleSnap());
+    var s = Quota.encode(sampleSnap(), 0);
     logger.debug("payload = " + s);
     var fam = Quota.families(s);
     var tg = Quota.tags(s);
@@ -37,7 +37,7 @@ function test_encode_decode_roundtrip(logger as Logger) as Boolean {
         && sameArray(Quota.decode(s), [1000, 990, 42, 2000, 63, 9000, 1000, 12, 2500, -1, 0])
         && sameArray(fam, [0, 1])
         && tg[0].equals("CLAU") && tg[1].equals("GEMI")
-        && Quota.encode(null).equals("");
+        && Quota.encode(null, 0).equals("");
 }
 
 (:test)
@@ -45,7 +45,7 @@ function test_encode_slots_multi_provider_and_tags(logger as Logger) as Boolean 
     var snap = { "t" => 2000 };
     var p0 = { "d" => "g", "n" => "MAIN", "k" => 1990, "s" => [42, 3000], "w" => [95, 9000] };
     var p1 = { "d" => "g", "n" => "ULTR", "k" => 1995, "s" => [12, 3500], "w" => [20, 9500] };
-    var s = Quota.encodeSlots(snap, p0, p1, 0, "CLAU", 1, "GEMI");
+    var s = Quota.encodeSlots(snap, p0, p1, 0, "CLAU", 1, "GEMI", 0);
     var fam = Quota.families(s);
     var tg = Quota.tags(s);
     return s.equals("3|2000|1|MAIN|1990|42|3000|95|9000|1|ULTR|1995|12|3500|20|9500")
@@ -59,7 +59,7 @@ function test_encode_slots_multi_provider_and_tags(logger as Logger) as Boolean 
 //! Provider hilang: k = t, window -1|0; k 0 di payload (app/encoder lain) juga jatuh ke t.
 (:test)
 function test_encode_missing_provider(logger as Logger) as Boolean {
-    var s = Quota.encode({ "t" => 500, "c" => { "k" => 0, "s" => [10, 0] } });
+    var s = Quota.encode({ "t" => 500, "c" => { "k" => 0, "s" => [10, 0] } }, 0);
     return s.equals("3|500|0|CLAU|500|10|0|-1|0|1|GEMI|500|-1|0|-1|0")
         && sameArray(Quota.decode("2|500|0|10|0|-1|0|-3|-1|0|-1|0"), [500, 500, 10, 0, -1, 0, 500, -1, 0, -1, 0]);
 }

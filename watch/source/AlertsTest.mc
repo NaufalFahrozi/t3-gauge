@@ -1,0 +1,21 @@
+import Toybox.Lang;
+import Toybox.Test;
+
+//! Kapan notifikasi mingguan dikirim (Alerts.weekStep), tanpa menampilkan notifikasi sungguhan.
+(:test)
+function test_alerts_weekStep(logger as Logger) as Boolean {
+    var now = 1000000;
+    var r = now + 200000;
+    var ok = Alerts.weekStep(null, 99, r, 100, now) == Alerts.WEEK_NONE      // belum habis
+        && Alerts.weekStep(null, 100, r, 100, now) == Alerts.WEEK_ALERT      // habis: sekali
+        && Alerts.weekStep(r, 100, r + 60, 100, now) == Alerts.WEEK_NONE     // sudah diberi tahu
+        && Alerts.weekStep(null, 82, r, 80, now) == Alerts.WEEK_ALERT        // akun mingguan saja, ambang 80
+        && Alerts.weekStep(r, 100, r + 600000, 100, now) == Alerts.WEEK_ALERT; // window mingguan berikutnya
+    ok = ok && Alerts.weekStep(r, 0, now + 600000, 100, now) == Alerts.WEEK_BACK     // kuota kembali
+        && Alerts.weekStep(now - 5, -1, 0, 100, now) == Alerts.WEEK_BACK     // waktunya lewat, data belum baru
+        && Alerts.weekStep(r, -1, 0, 100, now) == Alerts.WEEK_NONE           // data hilang sebentar: bukan reset
+        && Alerts.weekStep(r, 60, r + 600000, 100, now) == Alerts.WEEK_FORGET;
+    return ok && Alerts.weekStep(-1, 100, r, 100, now) == Alerts.WEEK_MARK
+        && Alerts.weekStep(-1, 100, 0, 100, now) == Alerts.WEEK_NONE
+        && Alerts.weekStep(null, 0, r, 100, now) == Alerts.WEEK_NONE;
+}

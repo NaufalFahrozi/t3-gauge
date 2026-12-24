@@ -301,14 +301,24 @@ class T3GaugeView extends WatchUi.View {
         var ps = Store.pct(s);
         var pw = Store.pct(w);
         // Perkiraan setelah reset (Store.isEst) digambar redup seperti data lama.
-        var dimS = stale || Store.isEst(s);
+        // Mingguan habis: 5 jam nggak bisa dipakai, jadi ikut redup dan mingguan naik ke baris besar.
+        var week = Store.weekRules(prov);
+        var dimS = stale || week || Store.isEst(s);
         var dimW = stale || Store.isEst(w);
-        gauge(dc, x, GY, ps, pw, dimS, dimW, logo);
-        labelled(dc, x, ROW_A, "5h", _lblFont, Store.pctText(s), _bigFont, sessionColor(ps, dimS), ps >= 0 ? "left" : "");
+        if (week && ps < 0) {
+            // Akun yang cuma punya limit mingguan: satu cincin, tanpa cincin 5 jam kosong.
+            ring(dc, x, GY, 72, 16, pw, dimW);
+            dc.drawBitmap(x - logo.getWidth() / 2, GY - logo.getHeight() / 2, logo);
+        } else {
+            gauge(dc, x, GY, ps, pw, dimS, dimW, logo);
+        }
+        var pm = week ? pw : ps;
+        labelled(dc, x, ROW_A, week ? "7d" : "5h", _lblFont, Store.pctText(week ? w : s), _bigFont,
+            sessionColor(pm, week ? dimW : dimS), pm >= 0 ? "left" : "");
 
-        var rs = Fmt.resetText(s);
+        var rs = week ? Fmt.weekResetText(w) : Fmt.resetText(s);
         if (rs.length() > 0) {
-            var c = resetColor(ps, stale);
+            var c = resetColor(pm, stale);
             var tw = dc.getTextWidthInPixels(rs, _numFont);
             var left = x - (16 + 5 + tw) / 2;
             resetIcon(dc, left + 7, ROW_B, c);
@@ -316,6 +326,12 @@ class T3GaugeView extends WatchUi.View {
             dc.drawText(left + 21, ROW_B, _numFont, rs, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
+        if (week) {
+            if (ps >= 0) {
+                labelled(dc, x, ROW_C, "5h", _lblFont, Store.pctText(s), _numFont, Store.COLOR_LABEL, "");
+            }
+            return;
+        }
         // Mingguan: kalau sudah >= 70% terpakai (sisa <= 30%, saat itulah dia penting) ikut kapan reset-nya
         // (ringkas 1 satuan supaya kasus terlebar "7d 30% · 59m" nggak terpotong lengkungan layar di y=319;
         // jam lengkap ada di hal detail).
@@ -349,8 +365,14 @@ class T3GaugeView extends WatchUi.View {
             dc.drawText(195, 170, _numFont, "No data from T3", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             return;
         }
-        windowBlock(dc, 92, "5-hour", Store.window(prov, "s"), stale);
-        windowBlock(dc, 184, "Weekly", Store.window(prov, "w"), stale);
+        var s = Store.window(prov, "s");
+        var week = Store.weekRules(prov);
+        if (week && Store.pct(s) < 0) {
+            windowBlock(dc, 138, "Weekly", Store.window(prov, "w"), stale, false);
+        } else {
+            windowBlock(dc, 92, "5-hour", s, stale, week);
+            windowBlock(dc, 184, "Weekly", Store.window(prov, "w"), stale, false);
+        }
 
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         var r = prov.get("r");
@@ -387,9 +409,11 @@ class T3GaugeView extends WatchUi.View {
     }
 
     //! Satu window di halaman detail: label + "58% left", bar sisa, lalu "Resets 16:40 · in 2h25m".
-    private function windowBlock(dc as Graphics.Dc, y as Number, label as String, w as Array?, dataStale as Boolean) as Void {
+    //! blocked = sesi 5 jam yang nggak bisa dipakai karena mingguannya habis (redup + keterangan).
+    private function windowBlock(dc as Graphics.Dc, y as Number, label as String, w as Array?, dataStale as Boolean,
+            blocked as Boolean) as Void {
         var p = Store.pct(w);
-        var stale = dataStale || Store.isEst(w);
+        var stale = dataStale || blocked || Store.isEst(w);
         var vc = Graphics.TEXT_JUSTIFY_VCENTER;
         dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
         dc.drawText(DX1, y, _numFont, label, Graphics.TEXT_JUSTIFY_LEFT | vc);
@@ -415,7 +439,9 @@ class T3GaugeView extends WatchUi.View {
         }
 
         var line = "";
-        if (Store.isReset(w)) {
+        if (blocked) {
+            line = "Paused by weekly limit";
+        } else if (Store.isReset(w)) {
             line = "Reset done, waiting for update";
         } else {
             var at = Store.resetAt(w);

@@ -70,20 +70,22 @@ module Quota {
     }
 
     //! Snapshot (format v1 pusher) -> payload v3 dengan slot default (c kiri, g kanan).
-    function encode(snap as Dictionary?) as String {
+    function encode(snap as Dictionary?, now as Number) as String {
         if (snap == null) {
             return "";
         }
         var c = snap.get("c");
         var g = snap.get("g");
         return encodeSlots(snap, (c instanceof Dictionary) ? c as Dictionary : null,
-            (g instanceof Dictionary) ? g as Dictionary : null, FAM_CLAUDE, "CLAU", FAM_GEMINI, "GEMI");
+            (g instanceof Dictionary) ? g as Dictionary : null, FAM_CLAUDE, "CLAU", FAM_GEMINI, "GEMI", now);
     }
 
     //! Snapshot + dua provider terpilih untuk slot kiri (0) dan kanan (1) -> payload v3.
     //! defF0/defL0/defF1/defL1 dipakai kalau dict provider nggak punya field `d`/`n` (snapshot legacy) atau null.
+    //! Kalau limit mingguan yang menentukan (Usable.weekRules), bidang 5 jam diisi limit mingguan itu: watch
+    //! face menampilkan "0" + tanda mingguan kritis, bukan "100" yang nggak bisa dipakai atau "--".
     function encodeSlots(snap as Dictionary?, p0 as Dictionary?, p1 as Dictionary?,
-            defF0 as Number, defL0 as String, defF1 as Number, defL1 as String) as String {
+            defF0 as Number, defL0 as String, defF1 as Number, defL1 as String, now as Number) as String {
         if (snap == null) {
             return "";
         }
@@ -99,8 +101,9 @@ module Quota {
             var tag = (pd != null && pd.get("n") != null) ? tagOf(pd.get("n"), fam) : tagOf(defL[i], fam);
             var k = (pd != null) ? numOr(pd.get("k"), 0) : 0;
             out += "|" + fam.format("%d") + "|" + tag + "|" + (k > 0 ? k : t).format("%d");
+            var week = pd != null && Usable.weekRules(pd.get("s"), pd.get("w"), now);
             for (var j = 0; j < 2; j++) {
-                var w = (pd != null) ? pd.get(wins[j]) : null;
+                var w = (pd != null) ? pd.get(week ? "w" : wins[j]) : null;
                 var used = -1;
                 var reset = 0;
                 if (w instanceof Array && (w as Array).size() >= 2) {

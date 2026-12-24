@@ -141,7 +141,7 @@ Header jam yang masih baru jauh lebih pendek (~120–180 byte) dan memuat semua 
 | `let` | int > 0 | waktu error terakhir (Unix detik) |
 | `ver` | `[0-9A-Za-z._-]{1,16}` | versi app |
 | `wt` | int > 0 | jam jam tangan saat header dibuat (Unix detik); server menghitung `rx - wt` *(0.3.3+)* |
-| `nk` | `[cgxo][arw]` + persen 0..100 opsional | notifikasi terakhir: provider `c` Claude / `g` Gemini / `x` Codex / `o` Other, jenis `a` peringatan ambang 5h, `r` reset 5h, `w` reset 5h tapi 7d masih ≥ 90% (mis. `ca93`, `gr`, `xa85`) *(0.3.3+, `x`/`o` sejak 0.7.0)* |
+| `nk` | `[cgxo][arwlb]` + persen 0..100 opsional | notifikasi terakhir: provider `c` Claude / `g` Gemini / `x` Codex / `o` Other, jenis `a` peringatan ambang 5h, `r` reset 5h, `w` reset 5h tapi 7d masih ≥ 90%, `l` peringatan limit mingguan, `b` reset mingguan *(`l`/`b` sejak 0.8.0)* (mis. `ca93`, `gr`, `xa85`) *(0.3.3+, `x`/`o` sejak 0.7.0)* |
 | `nt` | int > 0 | waktu notifikasi terakhir (jam jam tangan) *(0.3.3+)* |
 | `bs` | int 0..1e9 | jumlah background yang melewati request karena HP terputus *(0.3.3+)* |
 | `al`, `at` | `0`/`1`, int 50..100 | setelan Alerts (nyala/mati) dan ambangnya *(0.3.3+)* |

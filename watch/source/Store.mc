@@ -151,6 +151,16 @@ module Store {
         return (w instanceof Array && w.size() >= 2) ? w : null;
     }
 
+    //! true kalau limit mingguan yang menentukan (habis, atau cuma itu yang ada): lihat Usable.weekRules.
+    function weekRules(prov as Dictionary?) as Boolean {
+        return Usable.weekRules(window(prov, "s"), window(prov, "w"), Time.now().value());
+    }
+
+    //! Window utama provider: yang angkanya ditampilkan paling besar.
+    function mainWindow(prov as Dictionary?) as Array? {
+        return window(prov, weekRules(prov) ? "w" : "s");
+    }
+
     //! Warna (fr165: AMOLED 16-bit tanpa palet tetap, jadi hex bebas). Lihat docs/desain.md.
     //! Tingkat pemakaian: aman (< 70% terpakai = sisa > 30%) hijau, menengah (70-89% = sisa 11-30%)
     //! amber, hampir habis (>= 90% = sisa <= 10%) merah.
