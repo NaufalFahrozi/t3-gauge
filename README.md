@@ -134,6 +134,12 @@ Open the glance or touch and hold the watch face for the full breakdown—both *
 
 </details>
 
+**When the weekly limit is what stops you**, the watch says so instead of showing a full 5-hour ring. Accounts that only have a weekly limit get a single ring. And if T3 Code is closed, Claude stays current through its own CLI while the others dim with their age.
+
+| Weekly limit used up · weekly-only | Detail · paused | Glance · weekly | T3 Code closed |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/app-weekly.png" width="185" alt="Overview: MAIN with 7d 0% left in red, reset Sunday 07:44 and a grey 5-hour ring; ULTR with a single weekly ring at 43% left"> | <img src="docs/screenshots/app-weekly-paused.png" width="185" alt="Detail page: 5-hour 100% left but Paused by weekly limit, Weekly 0% left in red with its reset time"> | <img src="docs/screenshots/glance-weekly.png" width="185" alt="Glance: MAIN 0% with a 2 day reset countdown, ULTR 43% with a single weekly bar"> | <img src="docs/screenshots/app-standalone.png" width="185" alt="Overview with T3 Code closed: Claude still bright at 58% left, Gemini dimmed, footer T3 closed 3h ago"> |
+
 ### Reading the app dial
 
 Every percentage across the watch face, glance, app, and notifications shows what you have **left**, counting down `100% → 0%` like a battery. Green stays above `30%` left, amber covers `11–30%`, red marks `≤ 10%`, and a spent `0%` window gets a dim red track.
@@ -148,6 +154,7 @@ Every percentage across the watch face, glance, app, and notifications shows wha
 - **Dynamic detail pages (`1..N`):** swipe through every active provider discovered from T3 Code—`5-hour` and `Weekly` bars with percent left and 24-hour local reset times (`Resets 18:41 · in 1h19m`), Claude reset credits with expiry, and `Claude & GPT in Antigravity` once used.
 - **On-watch slot picker:** hold <kbd>UP</kbd> → **Left slot** / **Right slot** to assign any discovered account (with automatic swap if you pick the other slot's provider); immediately republishes the private complication so the glance, overview page, Caliber, and Halo stay in lockstep.
 - **Stale footer:** after 30 minutes without a fresh check, rings dim and the footer distinguishes `Laptop off` (no push in `> 15m`) from `T3 closed` (pusher active, T3 Code not checking).
+- **Weekly limits:** once the weekly quota is spent, `7d 0% left` and its reset time take over the overview, glance and watch faces, and you get one notification when it runs out and one when it resets.
 - **Sync &amp; alerts:** fetches on open (`≥ 10s` cooldown), on `START`, on glance show (`60s` cooldown), and via a 5-minute background job. Optional alerts monitor all active providers with per-provider `:dismissPrevious` bitmasking, 20 native `56×56` RGBA notification icons (Claude, Gemini, Codex, Other), and a <kbd>START</kbd> → **Open** action that deep-links straight to the matching provider page.
 
 ---
@@ -172,7 +179,7 @@ Every percentage across the watch face, glance, app, and notifications shows wha
   <img src="docs/media/architecture-light.svg" width="980" alt="Two-tier architecture pipeline from T3 Code on laptop through pusher, Vercel + Upstash, and Garmin Connect to the Watch App, private complication v3 bridge, and Caliber & Halo Watch Faces on Forerunner 165">
 </picture>
 
-1. **`pusher/`** (Node 22+, zero dependencies) scans `~/.t3/caches/*.json` every minute (`discoverProviders`), automatically picking up every enabled, limit-reporting provider (multiple Claude/Antigravity accounts, Codex, or custom providers) and extracting session/weekly windows generically. When a provider's cache is older than 3 minutes (Antigravity: just past T3's 5-minute probe throttle, waiting up to 15 s for its async probe), it refreshes that provider locally over WebSocket with a 5-minute `orchestration:read` token (revoked right after use, never logged) and `PUT`s a compact snapshot (`p[]` + legacy `c`/`g`, `~450 B` for 3 providers) on change plus a 10-minute heartbeat.
+1. **`pusher/`** (Node 22+, zero dependencies) scans `~/.t3/caches/*.json` every minute (`discoverProviders`), automatically picking up every enabled, limit-reporting provider (multiple Claude/Antigravity accounts, Codex, or custom providers) and extracting session/weekly windows generically. When a provider's cache is older than 3 minutes (Antigravity: just past T3's 5-minute probe throttle, waiting up to 15 s for its async probe), it refreshes that provider locally over WebSocket with a 5-minute `orchestration:read` token (revoked right after use, never logged) and `PUT`s a compact snapshot (`p[]` + legacy `c`/`g`, `~450 B` for 3 providers) on change plus a 10-minute heartbeat. If T3 Code is closed or its Claude check fails, Claude's numbers come from the official Claude Code CLI's `/usage` report instead (0 tokens, at most every 5 minutes, only when the CLI is signed in to the same account).
 2. **`endpoint/`** (Vercel Function + Upstash Redis) validates and stores the latest snapshot under one key (`≤ 2 KB` cap) and records piggybacked watch telemetry (`X-T3G-Diag`) + 14-day hourly battery history. Writes use `PUSH_SECRET`; watch reads use `READ_TOKEN` ([endpoint/README.md](endpoint/README.md)).
 3. **`watch/`** (Monkey C) fetches over HTTPS via Garmin Connect on the phone, persists snapshots to `Application.Storage`, resolves your chosen Left/Right slots (`Slots.mc`), renders the glance + dynamic `1..N` pages, fires multi-provider background alerts, and publishes 3 Connect IQ complications.
 4. **`caliber/`, `halo/`, `face-shared/` &amp; `shared/`** (Monkey C) subscribe to the app's private `"T3 Gauge data"` complication (payload **v3** in `shared/Quota.mc`, carrying each slot's family code, 4-character tag, and per-provider check time) plus Garmin's native `HEART_RATE` and `BATTERY` complications—giving both watch faces live quota data with **zero duplicate network requests**.
@@ -200,7 +207,7 @@ Measured on a real **Garmin Forerunner 165** (`fw 29.52`, Connect IQ `5.2.0`, ru
 
 - **Garmin Forerunner 165** (`fr165`, non-Music; the Music model uses a separate device ID).
 - **Phone** with Bluetooth on and **Garmin Connect** running (on iOS, don't force-close it from the app switcher).
-- **Windows laptop** running **T3 Code** with Claude and/or Antigravity signed in.
+- **Windows laptop** running **T3 Code** with Claude and/or Antigravity signed in. Optional: the **Claude Code CLI** signed in to the same Claude account, to keep Claude current while T3 Code is closed.
 - **Node.js 22+**, **Connect IQ SDK 9.2** with a developer key (`.der` outside the repo), and a free **Vercel + Upstash Redis** account.
 
 ---
@@ -246,13 +253,13 @@ Measured on a real **Garmin Forerunner 165** (`fw 29.52`, Connect IQ `5.2.0`, ru
 
 Set only `CIQ_DEV_KEY` in `watch/.env` (leave `SNAPSHOT_URL` empty):
 
-- **Watch Face preview:** build with injected sample data (`normal`, `low`, `weekly`, `stale`, `gstale` for only right slot stale, `est`, `codex`, `same`, `samew`, `empty`) into a separate file so release builds are never overwritten (use `--halo` for Halo):
+- **Watch Face preview:** build with injected sample data (`normal`, `low`, `weekly`, `stale`, `gstale` for only right slot stale, `est`, `codex`, `same`, `samew`, `blocked`, `blockedmix`, `empty`) into a separate file so release builds are never overwritten (use `--halo` for Halo):
   ```bash
   node watch/build.mjs --caliber --sample normal --run
   node watch/build.mjs --halo --sample samew --run
   ```
 - **Watch App preview:**
-  1. Write sample data: `node pusher/sample-snapshot.mjs` (`--kritis`, `--stale`, `--laptop-off`, `--t3-closed`, `--reset-passed`, `--pct=c5,cw,g5,gw`; snapshot values are percent *used*).
+  1. Write sample data: `node pusher/sample-snapshot.mjs` (`--kritis`, `--stale`, `--laptop-off`, `--t3-closed`, `--reset-passed`, `--weekly-out`, `--standalone`, `--pct=c5,cw,g5,gw`; snapshot values are percent *used*).
   2. Start the local server: `node pusher/dev-server.mjs` (`127.0.0.1:8787`).
   3. Open `simulator.exe` (in your SDK `bin` folder) and turn off *Settings &gt; Use Device HTTPS Requirements* for local HTTP.
   4. Build and launch: `node watch/build.mjs --run`.

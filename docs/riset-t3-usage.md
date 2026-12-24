@@ -167,3 +167,27 @@ T3 Code (laptop) ──cache/WS──> pusher/push.mjs ──PUT (Bearer PUSH_SE
 ```
 
 Alasan: jam nggak bisa bicara ke laptop langsung, `makeWebRequest` lewat HP **wajib HTTPS** (di simulator fr165 request `http://` ditolak dengan kode `-1001 SECURE_CONNECTION_REQUIRED`), dan memori background/glance cuma 64 KB, jadi payload harus kecil. Detail endpoint ada di `endpoint/README.md` (thread terpisah).
+
+## 6. Sumber cadangan tanpa T3 (dicek 25 Des 2026)
+
+Pertanyaannya: bisa nggak kuota tetap segar waktu T3 ditutup, cuma lewat CLI resmi, tanpa menyentuh token atau setelan?
+
+### Claude: bisa, dipakai mulai v0.8.0
+
+`claude -p "/usage" --safe-mode --tools= --strict-mcp-config --no-session-persistence --output-format stream-json --verbose` (Claude Code 2.1.358) mengeluarkan satu baris `assistant` dengan `usage_report.rate_limits.limits[]`: `kind` (`session`, `weekly_all`, ...), `percent`, `resets_at`. Bentuk `usage_report` tercatat di dokumentasi Agent SDK sebagai fitur eksperimental, jadi parser-nya menolak apa pun yang bentuknya berubah (jatuh ke angka terakhir, bukan menebak).
+
+| Yang diukur | Hasil |
+|---|---|
+| Kuota | `num_turns: 0`, semua hitungan token 0, `total_cost_usd: 0` |
+| Waktu | 3,5 dtk (3x: 3.576 / 3.525 / 3.512 ms) |
+| CPU | 3,1-3,3 detik waktu CPU per cek, jadi ±1% dari satu core kalau dicek tiap 5 menit |
+| RAM | puncak ±200 MB selama cek, lalu prosesnya selesai |
+| Tanpa `--safe-mode` | 6,8 dtk, karena hook, plugin, dan MCP pribadi ikut dinyalakan: jangan |
+
+- Akun: `claude auth status --json` (±0,15 dtk) dicocokkan dengan `auth.email` di cache T3, sebagai hash, sebelum dan sesudah cek. Kalau beda, angkanya nggak dipakai.
+- Efek samping: nggak ada transkrip sesi baru. CLI tetap menulis catatan internalnya sendiri di `~/.claude`, sama seperti waktu dipakai biasa.
+- Statusline juga membawa `rate_limits`, tapi baru terisi setelah ada respons model (memakan kuota) dan butuh mengubah setelan global. Nggak dipakai.
+
+### Antigravity: belum bisa
+
+`agy usage --json` ada, tapi `agy` di luar T3 belum login (`Please sign in to view account usage`). T3 menyimpan login tiap akun di profilnya sendiri lalu menyalin token ke home sementara waktu mengecek; meniru cara itu berarti menyalin token, jadi nggak dikerjakan. Jalan resminya: login `agy` sekali per akun di home terpisah, dan itu keputusan pemilik akun. Selama belum ada, akun Gemini memakai angka terakhir dari T3, redup setelah 30 menit dengan keterangan `T3 closed`.

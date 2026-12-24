@@ -190,6 +190,9 @@ export function summarizeEvents(lines, sinceSec, nowSec = Math.floor(Date.now() 
   let refreshOk = 0;
   let refreshErr = 0;
   let t3Closed = 0;
+  // Fallback source: Claude Code CLI (events with `cli`).
+  const cli = { ok: 0, err: 0 };
+  const cliMs = [];
   let refreshMsSum = 0;
   let refreshMsCount = 0;
   let refreshMsMax = null;
@@ -243,6 +246,9 @@ export function summarizeEvents(lines, sinceSec, nowSec = Math.floor(Date.now() 
     }
 
     if (ev.refreshSkip === 't3-closed') t3Closed += 1;
+    if (ev.cli === 'ok') cli.ok += 1;
+    else if (ev.cli === 'error') cli.err += 1;
+    if (Number.isFinite(ev.cliMs) && ev.cliMs >= 0) cliMs.push(ev.cliMs);
     if (ev.refreshed === true || typeof ev.refreshOk === 'boolean') {
       refreshAttempts += 1;
       if (ev.refreshOk === true) refreshOk += 1;
@@ -294,6 +300,7 @@ export function summarizeEvents(lines, sinceSec, nowSec = Math.floor(Date.now() 
       maxMs: refreshMsMax,
       parts: Object.fromEntries(Object.entries(parts).map(([k, list]) => [k, avgMax(list, 'Ms')])),
     },
+    cli: { ...cli, ...avgMax(cliMs, 'Ms') },
     cacheAge: Object.fromEntries(Object.entries(cacheAge).map(([k, list]) => [k, avgMax(list, 'Sec')])),
     put: {
       attempts: putAttempts,
@@ -833,6 +840,9 @@ export function formatHealthReport(report) {
       }
       if (w.refresh.t3Closed > 0) {
         lines.push(`  T3 closed   : ${w.refresh.t3Closed} run(s) idle (T3 not running, refresh skipped; not an error)`);
+      }
+      if (w.cli?.ok > 0 || w.cli?.err > 0) {
+        lines.push(`  Claude CLI  : ${w.cli.ok} ok / ${w.cli.err} err as fallback source (avg ${w.cli.avgMs ?? 'N/A'} ms, max ${w.cli.maxMs ?? 'N/A'} ms)`);
       }
 
       const rp = w.refresh.parts;

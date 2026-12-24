@@ -410,3 +410,33 @@ Nopal suka sekali Cermin, minta review lagi dan minta HR pakai **gelombang jantu
 | Neon | E3, maks 3 detak | baterai kritis oranye + `LOW`, teks mikro 12 px, `~` + 3 digit, jarum AOD berisi hitam |
 
 Keputusan: **E3** (mayoritas) dengan ambang detak Hydrogen (1 di bawah 75, jadi saat istirahat tetap satu detak bersih seperti maunya Opus) dan kepala 2 px / ekor 1,2 px; merah eksklusif kuota; label 12 px; titik mingguan r=3,5; angka 3 digit 21 px + tilde superscript; halo jarum 3 px; yang diredupkan saat tertimpa jarum cuma bar/gelombang (angka tetap terang). Cincin halus subdial **dipertahankan** (Neon/Hydrogen memujinya, hanya Opus yang mau membuang).
+
+## Putaran 8 (v0.8.0): limit yang benar-benar menghentikan (25 Des 2026)
+
+Pemicunya data asli: satu akun mingguannya habis selama 19 jam, tapi jam tetap menulis "5h 100% left". Akun lain yang cuma punya limit mingguan tampil sebagai `--`.
+
+Aturannya sekarang satu, `Usable.weekRules`: kalau limit mingguan habis, atau cuma itu yang ada, dialah angka utama.
+
+- **Halaman 1:** `7d 0% left`, hari + jam reset, lalu `5h 100%` kecil. Akun yang cuma punya limit mingguan memakai satu cincin.
+- **Glance:** persen mingguan + hitung mundurnya; akun mingguan saja = satu bar di tengah.
+- **Detail:** baris 5 jam diberi keterangan `Paused by weekly limit`.
+- **Watch face:** kode gambarnya nggak berubah. Nilai yang masuk menjadi 0 dengan penanda kritis mingguan yang sudah ada.
+
+### Review
+
+Juri: Gemini Neon, Gemini Helium, Claude Sonnet, terpisah, dari tangkapan simulator dengan angka contoh.
+
+| | Neon | Helium | Sonnet |
+|---|---|---|---|
+| Watch face (Caliber + Halo) | lolos, 9 | lolos, 8 | lolos, 8 |
+| Glance + app, ronde 1 | tolak, 6 | tolak, 7 | tolak, 6 |
+| Glance + app, ronde 2 | lolos, 9 | - | tolak, 7 (satu bug, lihat bawah) |
+
+Yang diubah setelah ronde 1:
+
+- Ketiganya menolak hal yang sama: 5 jam yang terblokir digambar hijau redup, padahal hijau redup sudah berarti "data lama", dan cincin hijau penuh mengalahkan angka 0%. Sekarang abu netral (`COLOR_BLOCKED`).
+- Dua juri: jalur merah 0% terlalu terang sampai terbaca sebagai cincin penuh. Digelapkan (`COLOR_EMPTY`).
+
+Setelah ronde 2, Neon dan Sonnet menemukan bug lama di glance: 5 jam habis + mingguan sisa 5% tampil "5%", bukan "0%". Diperbaiki di `Store.fullest` + tes; sesudah itu dicek sendiri di simulator, tanpa ronde juri baru.
+
+Saran opsional yang sengaja nggak diambil: menyebut nama provider di footer `T3 closed`, dan memendekkan jarum subdial Caliber (itu desain lama yang sudah lolos).

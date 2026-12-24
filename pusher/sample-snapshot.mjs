@@ -9,6 +9,8 @@
 //   node sample-snapshot.mjs --laptop-off       # stale + rx 40 menit lalu -> "Laptop off"
 //   node sample-snapshot.mjs --t3-closed        # stale + rx baru -> "T3 closed"
 //   node sample-snapshot.mjs --reset-passed     # reset sesi Claude sudah lewat 10 menit lalu -> jam: "~100%" (perkiraan)
+//   node sample-snapshot.mjs --standalone       # T3 tertutup 3 jam, Claude tetap segar lewat Claude Code CLI
+//   node sample-snapshot.mjs --weekly-out       # slot kiri: mingguan habis; slot kanan: akun yang cuma punya limit mingguan
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +20,7 @@ const OUT = process.env.SNAPSHOT_FILE || join(HERE, 'out', 'snapshot.json');
 const now = Math.floor(Date.now() / 1000);
 const args = new Set(process.argv.slice(2));
 if (args.has('--help') || args.has('-h')) {
-  console.log('Pakai: node pusher/sample-snapshot.mjs [--kritis] [--stale] [--laptop-off] [--t3-closed] [--reset-passed] [--pct=c5,cw,g5,gw]');
+  console.log('Pakai: node pusher/sample-snapshot.mjs [--kritis] [--stale] [--laptop-off] [--t3-closed] [--reset-passed] [--weekly-out] [--standalone] [--pct=c5,cw,g5,gw]');
   process.exit(0);
 }
 const stale = args.has('--stale') || args.has('--laptop-off') || args.has('--t3-closed');
@@ -61,6 +63,20 @@ snap.p = [
   { i: 'antigravity_2', d: 'g', n: 'GemPro', k: t - 30, s: [18, now + 4 * H], w: [25, now + 5 * D], o: [0, 0] },
   { i: 'codex', d: 'x', n: 'Codex', k: t - 50, s: [24, now + 3 * H + 10 * 60], w: [15, now + 4 * D] },
 ];
+
+if (args.has('--standalone')) {
+  snap.q = 1;
+  snap.rx = now - 60;
+  for (const e of [snap.g, ...snap.p.filter((x) => x.d !== 'c')]) e.k = now - 3 * H;
+}
+
+if (args.has('--weekly-out')) {
+  snap.p = [
+    { i: 'antigravity', d: 'g', n: 'MAIN', k: t - 40, s: [0, 0], w: [100, now + 2 * D + 5 * H], o: [0, 19] },
+    { i: 'antigravity_2', d: 'g', n: 'ULTR', k: t - 30, s: null, w: [57, now + 4 * D] },
+    snap.p[0],
+  ];
+}
 
 // rx biasanya ditambahkan endpoint saat GET; dev-server menyajikan file apa adanya.
 if (args.has('--laptop-off')) snap.rx = now - 40 * 60;

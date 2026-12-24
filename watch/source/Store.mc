@@ -175,12 +175,15 @@ module Store {
     const COLOR_LABEL = 0x888888;  // label redup
     const COLOR_DIVIDER = 0x555555; // garis pemisah tipis antar angka
     const COLOR_TRACK = 0x383838;  // jalur gauge/bar kosong (masih kelihatan di luar ruangan)
-    const COLOR_EMPTY_DIM = 0x5A1C1C; // jalur kuota habis, versi data lama
+    const COLOR_BLOCKED = 0x707070; // sisa 5 jam yang nggak bisa dipakai karena mingguannya habis
+    // Jalur kuota habis: setara gelapnya jalur kosong abu-abu. Merah yang lebih terang terbaca sebagai cincin penuh.
+    const COLOR_EMPTY = 0x5E1A1C;
+    const COLOR_EMPTY_DIM = 0x431818; // versi data lama
 
     //! Jalur gauge/bar: abu-abu, atau merah redup kalau kuota sudah habis (sisa 0%), supaya "kosong
     //! karena habis" kelihatan beda dengan "kosong karena belum ada data".
     function trackColor(p as Number, stale as Boolean) as Number {
-        return p >= 100 ? (stale ? COLOR_EMPTY_DIM : COLOR_CRIT_DIM) : COLOR_TRACK;
+        return p >= 100 ? (stale ? COLOR_EMPTY_DIM : COLOR_EMPTY) : COLOR_TRACK;
     }
 
     //! Warna sesuai tingkat pemakaian; data lama = warna yang sama tapi diredupkan
@@ -198,12 +201,23 @@ module Store {
         return stale ? COLOR_OK_DIM : COLOR_OK;
     }
 
+    //! Warna isi cincin/bar. blocked = abu netral: hijau (redup sekalipun) terbaca "aman" atau "data lama",
+    //! padahal sisa itu nggak bisa dipakai.
+    function fillColor(p as Number, stale as Boolean, blocked as Boolean) as Number {
+        return blocked ? COLOR_BLOCKED : levelColor(p, stale);
+    }
+
     //! Window yang menentukan "kapan bisa pakai lagi" (semua persen di sini = terpakai): kalau ada yang
     //! >= 90%, yang reset-nya paling lama di antara itu (mis. sesi 96% + mingguan 95% terpakai -> tunggu
     //! mingguan); kalau tidak, window yang paling banyak terpakai (sisa paling sedikit).
     function fullest(prov as Dictionary?) as Array? {
         var s = window(prov, "s");
         var w = window(prov, "w");
+        // Cuma satu yang benar-benar habis: itu yang menghentikan sekarang (sesi 100% + mingguan 95% terpakai ->
+        // sesi, supaya glance nggak menulis "5%" padahal belum bisa dipakai).
+        if ((pct(s) >= 100) != (pct(w) >= 100)) {
+            return pct(s) >= 100 ? s : w;
+        }
         if (pct(s) >= 90 && pct(w) >= 90) {
             return resetAt(w) > resetAt(s) ? w : s;
         }

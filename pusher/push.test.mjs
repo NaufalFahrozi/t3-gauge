@@ -13,7 +13,7 @@ import {
   buildSnapshot, formatEvent, redact, updateStats, appendJsonl, contentKey, describeError, readState, normalizeState,
   elapsedMs, backoffMs, pickRefreshTargets, fetchWithRetry, canConnect, openRpc, T3ClosedError, historyRecord, pct,
   staleAfterMs, refreshRequest, reconcileStuck, mergeUsable, waitForCacheAdvance, discoverProviders, familyOf, sanitizeName,
-  freshMemory, restoreLimits, rememberLimits, restoreCredits,
+  freshMemory, restoreLimits, rememberLimits, restoreCredits, sameAccount,
 } from './push.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -132,6 +132,8 @@ test('formatEvent produces exact structured schema, redacts secrets, and truncat
     'targets',
     'fresh',
     'waitMs',
+    'cli',
+    'cliMs',
     'putMs',
     'httpStatus',
     'bytes',
@@ -870,4 +872,19 @@ test('normalizeState membuang ingatan yang bentuknya rusak', () => {
   const ok = rememberLimits({}, { claudeAgent: claudeLimits(5) }, CLAUDE);
   assert.deepEqual(Object.keys(normalizeState({ last: { ...ok, a: 1, b: { driver: 'x' }, c: { driver: 'x', limits: { windows: [] } } } }).last), ['claudeAgent']);
   assert.equal(normalizeState({ last: [] }).last, undefined);
+});
+
+test('restoreLimits prefers a newer remembered reading over an older T3 cache, never the reverse', () => {
+  const at = (iso, pct) => ({ checkedAt: iso, windows: [{ id: 'five_hour', usedPercent: pct }] });
+  const older = at('2026-12-25T01:00:00Z', 40);
+  const newer = at('2026-12-25T01:30:00Z', 55);
+  const mem = (limits) => ({ claudeAgent: { driver: 'claudeAgent', name: 'Claude', limits } });
+  assert.equal(restoreLimits({ claudeAgent: older }, mem(newer)).claudeAgent, newer);
+  assert.equal(restoreLimits({ claudeAgent: newer }, mem(older)).claudeAgent, newer);
+});
+
+test('sameAccount drops limits remembered for an account that was swapped in T3', () => {
+  const last = { a: { acct: 'one' }, b: { acct: 'two' }, old: {} };
+  assert.deepEqual(Object.keys(sameAccount(last, { a: 'one', b: 'other', old: 'x' })), ['a', 'old']);
+  assert.deepEqual(Object.keys(sameAccount(last, {})), ['a', 'b', 'old']);
 });

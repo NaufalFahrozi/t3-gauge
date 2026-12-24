@@ -53,6 +53,10 @@ export const SAMPLES = {
   other: [0, 42, 134, 63, 4620, 12, 270, 5, 8640, 62, 78, 1009, 36, [2, 'CODX', 3, 'OPEN']],
   same: [0, 42, 134, 63, 4620, 12, 270, 5, 8640, 62, 78, 1009, 36, [1, 'MAIN', 1, 'ULTR']],
   samew: [0, 12, 200, 94, 1400, 42, 270, 95, 3000, 62, 78, 820, -1, [1, 'MAIN', 1, 'ULTR']],
+  // Mingguan kiri habis (5 jam 100% tapi nggak bisa dipakai), kanan cuma punya limit mingguan: payload dari
+  // Quota.encodeSlots sudah mengisi bidang 5 jam dengan limit mingguan.
+  blocked: [0, 100, 3180, 100, 3180, 57, 5760, 57, 5760, 62, 78, 1009, -1, [1, 'MAIN', 1, 'ULTR']],
+  blockedmix: [0, 42, 134, 63, 4620, 100, 3180, 100, 3180, 62, 78, 1009, -1],
   empty: null,
 };
 const MAIN = process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === resolve(process.argv[1]).toLowerCase();

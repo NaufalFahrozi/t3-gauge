@@ -188,7 +188,7 @@ FACES = {
 }
 FACE_ENV_ALIASES = {"caliber": ("SS_CALIBER", "SS_FACE"), "halo": ("SS_HALO", "SS_HAIRLINE")}
 FACE_STATES = ["normal", "low", "weekly", "stale", "gstale", "est", "empty", "codex", "same", "samew"]
-FACE_EXTRA_STATES = ["other"]
+FACE_EXTRA_STATES = ["other", "blocked", "blockedmix"]
 
 
 def build_face_sample(state: str, out_prg: Path, kind: str = "caliber", clock: str | None = None) -> None:
@@ -539,13 +539,16 @@ def main():
             ("notif_crit", dict(remove_glance=True, page=0, notif_mode="crit")),
             ("notif_reset", dict(remove_glance=True, page=0, notif_mode="reset")),
         ]
-        for name, kw in variants_spec:
+        specs = dict(variants_spec)
+
+    def app_prg(name: str) -> Path:
+        # Built on first use, so SS_ONLY only compiles the variants it needs.
+        if name not in prgs:
             print(f"Preparing & building {name}...")
-            vdir = prepare_variant(name, **kw)
             prg = TEMP_ROOT / "bin" / f"{name}.prg"
-            build_variant(sdk, dev_key, vdir, prg)
+            build_variant(sdk, dev_key, prepare_variant(name, **specs[name]), prg)
             prgs[name] = prg
-        print("All 7 temporary app PRGs compiled with 0 errors!")
+        return prgs[name]
 
     for out_name in need_face_names:
         key = out_name[:-4]  # caliber-normal, halo-aod, ...
@@ -603,11 +606,12 @@ def main():
             save = not only or out_name in only
             if not save and not seed:
                 return
+            prg = app_prg(prg_name)
             if clear:
                 clear_sim_storage()
             if sample_flags is not None:
                 run_sample(sample_flags)
-            run_monkeydo(sdk, prgs[prg_name])
+            run_monkeydo(sdk, prg)
             time.sleep(wait_sec + (6.0 if not warm[0] else 0.0))
             warm[0] = True
             _, crop_box = find_canvas_child(hwnd)
@@ -646,6 +650,14 @@ def main():
         snap_and_save("app_p1", ["--kritis"], "app-claude.png")
         snap_and_save("app_p2", ["--kritis"], "app-gemini.png")
 
+        # Weekly limit reached (left slot) + an account that only has a weekly limit (right slot)
+        snap_and_save("glance", ["--weekly-out"], "glance-weekly.png")
+        snap_and_save("app_p0", ["--weekly-out"], "app-weekly.png")
+        snap_and_save("app_p1", ["--weekly-out"], "app-weekly-paused.png")
+        snap_and_save("app_p2", ["--weekly-out"], "app-weekly-only.png")
+        # T3 closed: Claude stays current through its own CLI, Gemini keeps its last numbers
+        snap_and_save("app_p0", ["--standalone"], "app-standalone.png")
+
         # 4. Settings menu & Left slot picker (keep seeded multi-provider snapshot in Storage!)
         snap_and_save("app_settings", None, "app-settings.png", clear=False, wait_sec=2.2)
         snap_and_save("app_picker", None, "app-slot-picker.png", clear=False, wait_sec=2.2)
@@ -658,6 +670,7 @@ def main():
         # Extra check shots (spent quota, notification bodies), not used by the README.
         extra = os.environ.get("SS_EXTRA") == "1"
         if extra:
+            snap_and_save("app_p2", ["--standalone"], "x-app-standalone-gemini.png")
             snap_and_save("glance", ["--pct=100,95,35,72"], "x-glance-habis.png")
             snap_and_save("app_p0", ["--pct=100,95,35,72"], "x-app-habis.png")
             snap_and_save("app_p1", ["--pct=100,95,35,72"], "x-app-claude-habis.png")

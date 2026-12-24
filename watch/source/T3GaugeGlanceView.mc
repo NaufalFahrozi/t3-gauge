@@ -156,8 +156,8 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
     private function emptyRow(dc as Graphics.Dc, y as Number, logo as WatchUi.BitmapResource) as Void {
         dc.drawBitmap(0, y - logo.getHeight() / 2, logo);
         var barX = logo.getWidth() + 6;
-        bar(dc, barX, y - 6, BAR_W, 8, -1, false);
-        bar(dc, barX, y + 7, BAR_W, 6, -1, false);
+        bar(dc, barX, y - 6, BAR_W, 8, -1, false, false);
+        bar(dc, barX, y + 7, BAR_W, 6, -1, false, false);
     }
 
     private function drawRow(dc as Graphics.Dc, y as Number, snap as Dictionary, prov as Dictionary?, fam as Number, useTag as Boolean) as Void {
@@ -180,13 +180,13 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
         var s = Store.window(prov, "s");
         var w = Store.window(prov, "w");
         var week = Store.weekRules(prov);
-        // Perkiraan setelah reset (Store.isEst) digambar redup seperti data lama. Bar 5 jam juga redup kalau
+        // Perkiraan setelah reset (Store.isEst) digambar redup seperti data lama. Bar 5 jam jadi abu kalau
         // mingguannya habis; akun yang cuma punya limit mingguan = satu bar di tengah.
         if (week && Store.pct(s) < 0) {
-            bar(dc, barX, y, barW, 8, Store.pct(w), stale || Store.isEst(w));
+            bar(dc, barX, y, barW, 8, Store.pct(w), stale || Store.isEst(w), false);
         } else {
-            bar(dc, barX, y - 6, barW, 8, Store.pct(s), stale || week || Store.isEst(s));
-            bar(dc, barX, y + 7, barW, 6, Store.pct(w), stale || Store.isEst(w));
+            bar(dc, barX, y - 6, barW, 8, Store.pct(s), stale || Store.isEst(s), week);
+            bar(dc, barX, y + 7, barW, 6, Store.pct(w), stale || Store.isEst(w), false);
         }
 
         // Angka utama SELALU tampil (di jam asli, mengganti persen dengan waktu reset bikin angkanya
@@ -221,13 +221,14 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
 
     //! Bar tipis seperti baterai: jalur gelap (merah redup kalau habis) + isi sepanjang SISA kuota.
     //! p = persen terpakai (warna tetap dari tingkat pemakaian).
-    private function bar(dc as Graphics.Dc, x as Number, cy as Number, w as Number, hgt as Number, p as Number, stale as Boolean) as Void {
+    private function bar(dc as Graphics.Dc, x as Number, cy as Number, w as Number, hgt as Number, p as Number, stale as Boolean,
+            blocked as Boolean) as Void {
         dc.setColor(Store.trackColor(p, stale), Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(x, cy - hgt / 2, w, hgt, hgt / 2);
         var l = Store.leftOf(p);
         if (l > 0) {
             var fill = (w * l) / 100;
-            dc.setColor(Store.levelColor(p, stale), Graphics.COLOR_TRANSPARENT);
+            dc.setColor(Store.fillColor(p, stale, blocked), Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(x, cy - hgt / 2, fill < hgt ? hgt : fill, hgt, hgt / 2);
         }
     }

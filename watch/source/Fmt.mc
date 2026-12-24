@@ -81,8 +81,8 @@ module Fmt {
     //! Kenapa data lama, dari dua jam berbeda di snapshot:
     //! - `rx` (waktu server menerima snapshot) sudah > 15 menit padahal pusher mengirim heartbeat tiap
     //!   10 menit -> laptop mati/tidur atau pusher nggak jalan ("Laptop off");
-    //! - `rx` masih baru tapi `t` (waktu T3 terakhir mengecek) lama -> pusher jalan, T3-nya yang nggak
-    //!   mengecek ("T3 closed").
+    //! - `rx` masih baru tapi pusher menandai T3 tertutup (`q`), atau `t` (cek terbaru) lama -> pusher jalan,
+    //!   T3-nya yang nggak mengecek ("T3 closed"). `q` perlu karena Claude tetap segar lewat CLI-nya sendiri.
     //! Cuma dipakai kalau jam sendiri baru berhasil mengambil data (< 10 menit), supaya data lama di jam
     //! karena HP putus nggak salah dituduhkan ke laptop. "" = nggak bisa dipastikan.
     function staleReason(snap as Dictionary) as String {
@@ -95,6 +95,7 @@ module Fmt {
         }
         // `t` = cek terbaru di antara provider; kalau cuma satu provider yang lama (mis. probe
         // Antigravity dibatasi T3), T3-nya tetap jalan.
-        return Store.ageSec(snap) > Store.STALE_SEC ? "T3 closed" : "";
+        var q = snap.get("q");
+        return (q instanceof Number && q == 1) || Store.ageSec(snap) > Store.STALE_SEC ? "T3 closed" : "";
     }
 }

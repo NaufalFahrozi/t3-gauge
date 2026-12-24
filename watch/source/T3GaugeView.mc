@@ -301,16 +301,16 @@ class T3GaugeView extends WatchUi.View {
         var ps = Store.pct(s);
         var pw = Store.pct(w);
         // Perkiraan setelah reset (Store.isEst) digambar redup seperti data lama.
-        // Mingguan habis: 5 jam nggak bisa dipakai, jadi ikut redup dan mingguan naik ke baris besar.
+        // Mingguan habis: 5 jam nggak bisa dipakai, jadi cincinnya abu dan mingguan naik ke baris besar.
         var week = Store.weekRules(prov);
-        var dimS = stale || week || Store.isEst(s);
+        var dimS = stale || Store.isEst(s);
         var dimW = stale || Store.isEst(w);
         if (week && ps < 0) {
             // Akun yang cuma punya limit mingguan: satu cincin, tanpa cincin 5 jam kosong.
-            ring(dc, x, GY, 72, 16, pw, dimW);
+            ring(dc, x, GY, 72, 16, pw, dimW, false);
             dc.drawBitmap(x - logo.getWidth() / 2, GY - logo.getHeight() / 2, logo);
         } else {
-            gauge(dc, x, GY, ps, pw, dimS, dimW, logo);
+            gauge(dc, x, GY, ps, pw, dimS, dimW, week, logo);
         }
         var pm = week ? pw : ps;
         labelled(dc, x, ROW_A, week ? "7d" : "5h", _lblFont, Store.pctText(week ? w : s), _bigFont,
@@ -409,11 +409,11 @@ class T3GaugeView extends WatchUi.View {
     }
 
     //! Satu window di halaman detail: label + "58% left", bar sisa, lalu "Resets 16:40 · in 2h25m".
-    //! blocked = sesi 5 jam yang nggak bisa dipakai karena mingguannya habis (redup + keterangan).
+    //! blocked = sesi 5 jam yang nggak bisa dipakai karena mingguannya habis (abu + keterangan).
     private function windowBlock(dc as Graphics.Dc, y as Number, label as String, w as Array?, dataStale as Boolean,
             blocked as Boolean) as Void {
         var p = Store.pct(w);
-        var stale = dataStale || blocked || Store.isEst(w);
+        var stale = dataStale || Store.isEst(w);
         var vc = Graphics.TEXT_JUSTIFY_VCENTER;
         dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
         dc.drawText(DX1, y, _numFont, label, Graphics.TEXT_JUSTIFY_LEFT | vc);
@@ -426,7 +426,7 @@ class T3GaugeView extends WatchUi.View {
             vx -= 5;
         }
         var vt = Store.pctText(w);
-        drawBase(dc, vx - dc.getTextWidthInPixels(vt, _valFont), base, _valFont, vt, sessionColor(p, stale));
+        drawBase(dc, vx - dc.getTextWidthInPixels(vt, _valFont), base, _valFont, vt, blocked ? Store.COLOR_LABEL : sessionColor(p, stale));
 
         var by = y + 27;
         dc.setColor(Store.trackColor(p, stale), Graphics.COLOR_TRANSPARENT);
@@ -434,7 +434,7 @@ class T3GaugeView extends WatchUi.View {
         var l = Store.leftOf(p);
         if (l > 0) {
             var fill = ((DX2 - DX1) * l) / 100;
-            dc.setColor(Store.levelColor(p, stale), Graphics.COLOR_TRANSPARENT);
+            dc.setColor(Store.fillColor(p, stale, blocked), Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(DX1, by - 5, fill < 10 ? 10 : fill, 10, 5);
         }
 
@@ -451,7 +451,7 @@ class T3GaugeView extends WatchUi.View {
             }
         }
         if (line.length() > 0) {
-            dc.setColor(resetColor(p, stale), Graphics.COLOR_TRANSPARENT);
+            dc.setColor(blocked ? Graphics.COLOR_WHITE : resetColor(p, stale), Graphics.COLOR_TRANSPARENT);
             dc.drawText(195, y + 54, _lblFont, line, Graphics.TEXT_JUSTIFY_CENTER | vc);
         }
     }
@@ -461,8 +461,8 @@ class T3GaugeView extends WatchUi.View {
     //! Belum ada data: cincin kosong + logo; spinner, atau ikon + kata singkat kalau error.
     //! Busur dekat tombol START = petunjuk "tekan START untuk ambil data" (juga saat error, untuk retry).
     private function drawEmpty(dc as Graphics.Dc, err as Number?) as Void {
-        gauge(dc, 105, GY, -1, -1, false, false, _logosBig[0]);
-        gauge(dc, 285, GY, -1, -1, false, false, _logosBig[1]);
+        gauge(dc, 105, GY, -1, -1, false, false, false, _logosBig[0]);
+        gauge(dc, 285, GY, -1, -1, false, false, false, _logosBig[1]);
         if (_loading) {
             spinner(dc, 195, ROW_B);
             return;
@@ -487,22 +487,23 @@ class T3GaugeView extends WatchUi.View {
     //! ps/pw = persen terpakai; panjang busur = sisa.
     //! Cincin dalam dipertebal (10 -> 13 px) karena di jam asli susah dibaca.
     private function gauge(dc as Graphics.Dc, x as Number, y as Number, ps as Number, pw as Number,
-            dimS as Boolean, dimW as Boolean, logo as WatchUi.BitmapResource) as Void {
-        ring(dc, x, y, 72, 16, ps, dimS);
-        ring(dc, x, y, 50, 13, pw, dimW);
+            dimS as Boolean, dimW as Boolean, blocked as Boolean, logo as WatchUi.BitmapResource) as Void {
+        ring(dc, x, y, 72, 16, ps, dimS, blocked);
+        ring(dc, x, y, 50, 13, pw, dimW, false);
         dc.drawBitmap(x - logo.getWidth() / 2, y - logo.getHeight() / 2, logo);
     }
 
     //! Jalur gelap penuh (merah redup kalau kuota habis) + busur SISA searah jarum jam dari jam 12, jadi
     //! cincin mengosong seperti baterai. Ujungnya bulat supaya sisa 1% tetap kelihatan sebagai titik (di
     //! jam asli busur 1% tadinya terlihat seperti cincin mati). p = persen terpakai; -1 = jalur saja.
-    private function ring(dc as Graphics.Dc, x as Number, y as Number, r as Number, w as Number, p as Number, stale as Boolean) as Void {
+    private function ring(dc as Graphics.Dc, x as Number, y as Number, r as Number, w as Number, p as Number, stale as Boolean,
+            blocked as Boolean) as Void {
         dc.setPenWidth(w);
         dc.setColor(Store.trackColor(p, stale), Graphics.COLOR_TRANSPARENT);
         dc.drawCircle(x, y, r);
         var l = Store.leftOf(p);
         if (l > 0) {
-            dc.setColor(Store.levelColor(p, stale), Graphics.COLOR_TRANSPARENT);
+            dc.setColor(Store.fillColor(p, stale, blocked), Graphics.COLOR_TRANSPARENT);
             if (l >= 100) {
                 dc.drawCircle(x, y, r);
             } else {

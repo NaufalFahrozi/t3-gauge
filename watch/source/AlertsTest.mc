@@ -1,5 +1,6 @@
 import Toybox.Lang;
 import Toybox.Test;
+import Toybox.Time;
 
 //! Kapan notifikasi mingguan dikirim (Alerts.weekStep), tanpa menampilkan notifikasi sungguhan.
 (:test)
@@ -18,4 +19,18 @@ function test_alerts_weekStep(logger as Logger) as Boolean {
     return ok && Alerts.weekStep(-1, 100, r, 100, now) == Alerts.WEEK_MARK
         && Alerts.weekStep(-1, 100, 0, 100, now) == Alerts.WEEK_NONE
         && Alerts.weekStep(null, 0, r, 100, now) == Alerts.WEEK_NONE;
+}
+
+//! Window penentu di glance: yang habis menang atas yang hampir habis; kalau setara, reset paling lama.
+(:test)
+function test_store_fullest(logger as Logger) as Boolean {
+    var now = Time.now().value();
+    var s = now + 3600;
+    var w = now + 3 * 86400;
+    Test.assertEqual(100, Store.pct(Store.fullest({ "s" => [100, s], "w" => [95, w] })));
+    Test.assertEqual(100, Store.pct(Store.fullest({ "s" => [92, s], "w" => [100, w] })));
+    Test.assertEqual(w, Store.resetAt(Store.fullest({ "s" => [100, s], "w" => [100, w] })));
+    Test.assertEqual(95, Store.pct(Store.fullest({ "s" => [96, s], "w" => [95, w] })));
+    Test.assertEqual(72, Store.pct(Store.fullest({ "s" => [40, s], "w" => [72, w] })));
+    return true;
 }
