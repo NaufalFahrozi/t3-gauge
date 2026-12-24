@@ -412,8 +412,7 @@ async function main() {
         // Akun yang nggak diketahui nggak pernah ditolong: angkanya bisa milik akun lain.
         eligible: (p) => Boolean(accounts[p.instanceId]) && (p.driver === 'claudeAgent' ? CLAUDE_CLI_ENABLED
           : p.driver === 'antigravity' && AGY_CLI_ENABLED && readAccount(p.instanceId) !== null),
-        // T3 sumber utama: selama terbuka, CLI baru ikut kalau angkanya sudah melewati jadwal refresh T3 sendiri.
-        minAge: (p) => (t3Closed ? CLI_INTERVAL_MS : Math.max(CLI_INTERVAL_MS, staleAfterMs(p))),
+        minAge: (p) => cliAfterMs(p, t3Closed),
         // Baca ulang: run manual bisa saja baru mengecek selagi run ini menunggu T3.
         state: readState(STATE_FILE, providers),
       });
@@ -709,6 +708,12 @@ export function backoffMs(n, base = REFRESH_COOLDOWN_MS, max = REFRESH_MAX_COOLD
 // checkedAt = saat probe terakhir mulai, ini sekaligus menjaga jarak antar-probe >= throttle T3.
 export function staleAfterMs(p, maxAgeMs = MAX_CACHE_AGE_MS) {
   return p.throttleMs ? Math.max(maxAgeMs, p.throttleMs + THROTTLE_MARGIN_MS) : maxAgeMs;
+}
+
+// Umur angka sebelum CLI resmi ikut menolong. T3 sumber utama: selama terbuka, T3 diberi waktu dulu untuk refresh,
+// termasuk menunggu jeda global setelah refresh provider lain (+ 1 menit karena pusher jalan tiap menit).
+export function cliAfterMs(p, t3Closed) {
+  return t3Closed ? CLI_INTERVAL_MS : Math.max(CLI_INTERVAL_MS, staleAfterMs(p) + REFRESH_COOLDOWN_MS + 60 * 1000);
 }
 
 // Provider mana yang perlu di-refresh sekarang: cache-nya basi, jeda global (sesudah kegagalan) dan jeda

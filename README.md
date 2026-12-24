@@ -188,18 +188,18 @@ Every percentage across the watch face, glance, app, and notifications shows wha
 
 ## Engineering
 
-Measured on a real **Garmin Forerunner 165** (`fw 29.52`, Connect IQ `5.2.0`, running `v0.7.0`) and in the Connect IQ `9.2.0` simulator:
+Measured on a real **Garmin Forerunner 165** (`fw 29.52`, Connect IQ `5.2.0`, running `v1.0.0`) and in the Connect IQ `9.2.0` simulator:
 
 | Metric | Value | Notes |
 |---|---|---|
-| **App background peak RAM** | `29.5 KB / 60 KB` | Real FR165 `v0.7.0` with multi-provider slots, v3 complication &amp; 20 notif icons |
-| **App glance / full peak RAM** | `34.2 KB / 60 KB` · `57.7 KB / 764 KB` | Real FR165 `v0.7.0` (`0` crashes, lazy-loaded glance logos) |
+| **App background peak RAM** | `31.1 KB / 60 KB` | Real FR165 `v1.0.0` with multi-provider slots, v3 complication &amp; 20 notif icons |
+| **App glance / full peak RAM** | `36.5 KB / 60 KB` · `60.5 KB / 764 KB` | Real FR165 `v1.0.0` (`0` crashes, lazy-loaded glance logos) |
 | **Caliber / Halo peak RAM** | `~25 KB / 124 KB` | Simulator peak; includes JetBrains Mono &amp; Roboto Condensed bitmap subsets |
 | **Always-On lit pixels** | `~2–3.5%` Caliber · `~4%` Halo | Simulator; well under Garmin's ~10% AMOLED burn-in cap, with minute shift |
 | **Watch face extra fetches** | `0` | Reads app's private v3 complication (`shared/Quota.mc`) |
 | **Snapshot payload** | `~450 B` PUT (3 providers) | Single Redis key (`≤ 2 KB`); piggybacked diagnostics header `≤ 240 B` |
 | **Monthly cloud usage** | `~56K / 500K` Redis cmds | Free tier on Vercel + Upstash ([math](docs/kuota-layanan.md)) |
-| **Automated tests** | `237` tests passing | `95` Node + `59` endpoint + `83` Connect IQ Run No Evil (`22` app + `30` Caliber + `31` Halo) |
+| **Automated tests** | `238` tests passing | `96` Node + `59` endpoint + `83` Connect IQ Run No Evil (`22` app + `30` Caliber + `31` Halo) |
 
 ---
 

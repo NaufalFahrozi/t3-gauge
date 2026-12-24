@@ -13,7 +13,7 @@ import {
   buildSnapshot, formatEvent, redact, updateStats, appendJsonl, contentKey, describeError, readState, normalizeState,
   elapsedMs, backoffMs, pickRefreshTargets, fetchWithRetry, canConnect, openRpc, T3ClosedError, historyRecord, pct,
   staleAfterMs, refreshRequest, reconcileStuck, mergeUsable, waitForCacheAdvance, discoverProviders, familyOf, sanitizeName,
-  freshMemory, restoreLimits, rememberLimits, restoreCredits, sameAccount, mergeState,
+  freshMemory, restoreLimits, rememberLimits, restoreCredits, sameAccount, mergeState, cliAfterMs,
 } from './push.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -373,6 +373,15 @@ test('pickRefreshTargets skips Antigravity inside the T3 throttle window but ref
   // stuck=1 (satu refresh nggak menghasilkan probe): jeda 3 menit sejak percobaan terakhir
   assert.deepEqual(ids(30, 500, { refreshAtBy: { antigravity: now - 120_000 }, stuck: { antigravity: 1 } }), []);
   assert.deepEqual(ids(30, 500, { refreshAtBy: { antigravity: now - 190_000 }, stuck: { antigravity: 1 } }), ['antigravity']);
+});
+
+test('cliAfterMs gives an open T3 time to refresh first, and helps right away when it is closed', () => {
+  const claude = { instanceId: 'claudeAgent' };
+  const gemini = { instanceId: 'antigravity', throttleMs: 300_000 };
+  assert.equal(cliAfterMs(claude, true), 280_000);
+  assert.equal(cliAfterMs(gemini, true), 280_000);
+  assert.equal(cliAfterMs(claude, false), 420_000);
+  assert.equal(cliAfterMs(gemini, false), 560_000);
 });
 
 test('refreshRequest escalates async providers to fresh:true only after repeated misses', () => {

@@ -179,7 +179,7 @@ Pertanyaannya: bisa nggak kuota tetap segar waktu T3 ditutup, cuma lewat CLI res
 | Yang diukur | Hasil |
 |---|---|
 | Kuota | `num_turns: 0`, semua hitungan token 0, `total_cost_usd: 0` |
-| Waktu | 3,5 dtk (3x: 3.576 / 3.525 / 3.512 ms) |
+| Waktu | 3,5 dtk (3x: 3.576 / 3.525 / 3.512 ms) dijalankan manual; 16-32 dtk lewat Task Scheduler (4x, penyebab belum dipastikan) |
 | CPU | 3,1-3,3 detik waktu CPU per cek, jadi ±1% dari satu core kalau dicek tiap 5 menit |
 | RAM | puncak ±200 MB selama cek, lalu prosesnya selesai |
 | Tanpa `--safe-mode` | 6,8 dtk, karena hook, plugin, dan MCP pribadi ikut dinyalakan: jangan |
@@ -201,7 +201,7 @@ Kesimpulan awal ("belum bisa") salah: yang kurang cuma login di folder sendiri, 
 
 - `agy login` membuka browser dengan home yang sudah dialihkan, jadi browser membuat profil baru (60-120 MB, berisi sesi Google) di folder akun itu. `login.mjs` menghapusnya begitu browsernya ditutup; `agy usage` tetap jalan tanpanya.
 
-**Terbukti dengan dua akun asli (25 Des 2026):** waktu reset sama persis dengan T3, selisih persen di bawah 1 poin, email di log cocok dengan akun di T3, dan `~/.gemini` serta daftar kredensial Windows nggak berubah. Satu cek ±3,6 dtk, dan ukuran folder tetap (±1 MB) setelah dipanggil berulang. Alur penuh sampai endpoint diuji dengan T3 yang **disimulasikan** tertutup (`--t3-closed`, cache dibekukan): Claude dan kedua akun Gemini segar bersamaan dalam 5 dtk.
+**Terbukti dengan dua akun asli (25 Des 2026):** waktu reset sama persis dengan T3, selisih persen di bawah 1 poin, email di log cocok dengan akun di T3, dan `~/.gemini` serta daftar kredensial Windows nggak berubah. Satu cek ±3,6 dtk, dan ukuran folder tetap (±1 MB) setelah dipanggil berulang. Alur penuh sampai endpoint diuji dengan T3 disimulasikan tertutup, lalu dengan T3 yang **benar-benar ditutup** ±3 menit: kedua CLI jalan otomatis lewat Task Scheduler dan angkanya kembali segar.
 
 ### Risiko menurut ketentuan Antigravity
 
