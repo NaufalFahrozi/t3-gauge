@@ -103,5 +103,5 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 - **Caliber: jarum detik menyapu halus** (permintaan Nopal, `caliber/source/Sweep.mc`): Timer 50 ms **cuma boleh dinyalakan di `onExitSleep`** (di `onShow` crash di jam asli, 25 Des; tanpa itu `onUpdate` minta frame sendiri), jam asli 18,5–19,6 fps, dial di `BufferedBitmap` (`drawFace` hanya kalau isinya berubah), ekor cahaya 48°. 3 juri lolos (`docs/desain.md` Putaran 9). FR165 nggak punya `setFill`/alpha. Fps asli: `node watch/logs.mjs --enable --caliber`, baris `[Caliber] ... fps=`.
 - `v1.0.0` jalan di jam (dicek 25 Des 03:36 lewat USB + diag): 0 crash, puncak RAM bg 31,1 / glance 36,5 / app 60,5 KB, notifikasi mingguan habis terkirim.
 
-**Rilis:** `v1.0.0` (25 Des 2026, disetujui Nopal). Cek berikutnya saat jam dicolok: `node watch/logs.mjs` (0 crash Caliber baru setelah 25 Des 04:45, dan baris `langsung`).
+**Rilis:** `v1.0.0` (25 Des 2026, disetujui Nopal). Terbukti di jam asli 25 Des 04:49: 14 sesi Caliber, 0 crash baru, 19–22 fps. Belum terukur: dampak sapuan ke baterai (`health.mjs`, `Drain`).
 **Langkah berikutnya (opsional):** Pantau `Drain` baterai (`health.mjs`); opsional pindah region `sin1`; uninstall `CompSpike` lewat jam/Garmin Express kalau masih tampil.
