@@ -3,7 +3,7 @@
  * `bat` field of the `X-T3G-Diag` header.
  *
  * Storage is a Redis hash used as a ring buffer: field = `hourIndex % 336`
- * (336 = 14 days of hours), value = `ts:bat:src`. A new request in the same
+ * (336 = 14 days of hours), value = `ts:bat:src[:dm]`. A new request in the same
  * hour slot overwrites the previous one (last write wins), and a slot from 14
  * days ago is overwritten by the same slot today, so the hash never grows past
  * 336 fields and needs no trimming (a hash costs one HSET per sample).
@@ -24,6 +24,8 @@ export interface BatterySample {
   bat: number;
   /** Process that sent the request, if the header said so. */
   src: BatterySrc | null;
+  /** Display mode at that moment (0 awake, 1 always-on, 2 off); absent before watch 1.0.1. */
+  dm?: number;
 }
 
 export function batterySlot(ts: number): string {
@@ -35,18 +37,20 @@ export function hourIndex(ts: number): number {
 }
 
 export function encodeBatterySample(sample: BatterySample): string {
-  return `${sample.ts}:${sample.bat}:${sample.src ?? '-'}`;
+  const base = `${sample.ts}:${sample.bat}:${sample.src ?? '-'}`;
+  return sample.dm === undefined ? base : `${base}:${sample.dm}`;
 }
 
 /** Parses a stored value; returns null for anything malformed. */
 export function decodeBatterySample(raw: unknown): BatterySample | null {
   if (typeof raw !== 'string') return null;
-  const m = /^(\d{1,11}):(\d{1,3}):([bga-])$/.exec(raw);
+  const m = /^(\d{1,11}):(\d{1,3}):([bga-])(?::([0-2]))?$/.exec(raw);
   if (!m) return null;
   const ts = Number(m[1]);
   const bat = Number(m[2]);
   if (!Number.isSafeInteger(ts) || ts <= 0 || bat > 100) return null;
-  return { ts, bat, src: m[3] === '-' ? null : (m[3] as BatterySrc) };
+  const sample: BatterySample = { ts, bat, src: m[3] === '-' ? null : (m[3] as BatterySrc) };
+  return m[4] === undefined ? sample : { ...sample, dm: Number(m[4]) };
 }
 
 /** Decodes a raw hash, drops malformed and out-of-window values, returns oldest first. */
@@ -80,11 +84,12 @@ export interface BatteryHistory {
   samples: number;
   firstAt: number | null;
   lastAt: number | null;
-  drain: { h24: DrainRate; d7: DrainRate };
+  /** `aod` / `off`: only time the watch reported an always-on / switched-off screen (14 days, since watch 1.0.1). */
+  drain: { h24: DrainRate; d7: DrainRate; aod: DrainRate; off: DrainRate };
   /** Hours (rounded) skipped because the battery rose (charging) or samples were too far apart. */
   excluded: { chargingHours: number; gapHours: number };
   /** Raw samples, oldest first; only when requested. */
-  series?: Array<{ t: number; bat: number; src: BatterySrc | null }>;
+  series?: Array<{ t: number; bat: number; src: BatterySrc | null; dm?: number }>;
 }
 
 /**
@@ -93,11 +98,13 @@ export interface BatteryHistory {
  * - gap > MAX_PAIR_GAP_SEC        -> pair skipped (watch away from the phone, a charge may be hidden)
  * - otherwise                     -> drop = a.bat - b.bat (>= 0) over dt
  * rate = sum(drop) / sum(dt) * 86400. Equal readings count as zero drain.
+ * With `dm`, only pairs whose two samples both report that display mode count (everything else is ignored).
  */
 export function computeDrain(
   samples: BatterySample[],
   nowSec: number,
   windowSec: number,
+  dm?: number,
 ): DrainRate & { chargingSec: number; gapSec: number } {
   const from = nowSec - windowSec;
   const inWindow = samples.filter((s) => s.ts >= from && s.ts <= nowSec);
@@ -110,6 +117,7 @@ export function computeDrain(
     const a = inWindow[i - 1];
     const b = inWindow[i];
     if (!a || !b) continue;
+    if (dm !== undefined && (a.dm !== dm || b.dm !== dm)) continue;
     const dt = b.ts - a.ts;
     if (dt <= 0) continue;
     if (b.bat > a.bat) {
@@ -139,6 +147,9 @@ export function summarizeBattery(
 ): BatteryHistory {
   const d7 = computeDrain(samples, nowSec, 7 * 86400);
   const h24 = computeDrain(samples, nowSec, 86400);
+  // Over the whole history: always-on versus screen-off is about separating causes, not recency.
+  const aod = computeDrain(samples, nowSec, BATTERY_WINDOW_SEC, 1);
+  const off = computeDrain(samples, nowSec, BATTERY_WINDOW_SEC, 2);
   const history: BatteryHistory = {
     windowDays: 14,
     samples: samples.length,
@@ -147,6 +158,8 @@ export function summarizeBattery(
     drain: {
       h24: { pctPerDay: h24.pctPerDay, dataHours: h24.dataHours, pairs: h24.pairs },
       d7: { pctPerDay: d7.pctPerDay, dataHours: d7.dataHours, pairs: d7.pairs },
+      aod: { pctPerDay: aod.pctPerDay, dataHours: aod.dataHours, pairs: aod.pairs },
+      off: { pctPerDay: off.pctPerDay, dataHours: off.dataHours, pairs: off.pairs },
     },
     // Excluded time is reported for the 7-day window.
     excluded: {
@@ -157,7 +170,7 @@ export function summarizeBattery(
   if (seriesLimit > 0) {
     history.series = samples
       .slice(-Math.min(MAX_BATTERY_SERIES, seriesLimit))
-      .map((s) => ({ t: s.ts, bat: s.bat, src: s.src }));
+      .map((s) => ({ t: s.ts, bat: s.bat, src: s.src, ...(s.dm === undefined ? {} : { dm: s.dm }) }));
   }
   return history;
 }

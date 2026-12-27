@@ -137,6 +137,7 @@ Header jam yang masih baru jauh lebih pendek (~120–180 byte) dan memuat semua 
 | `mb`, `mg`, `ma` | int 0..1e9 | puncak memori background / glance / app (byte) |
 | `nf` | int 0..1e9 | jumlah notifikasi |
 | `bat` | int 0..100 | baterai (%) |
+| `dm` | int 0..2 | mode layar saat header dibuat: 0 menyala penuh, 1 always-on, 2 mati (*1.0.1+*) |
 | `le` | int -99999..99999 | kode error terakhir (`0` = `UNKNOWN_ERROR` bila disertai `let`, lainnya dianggap kosong) |
 | `let` | int > 0 | waktu error terakhir (Unix detik) |
 | `ver` | `[0-9A-Za-z._-]{1,16}` | versi app |
@@ -160,7 +161,7 @@ Header jam yang masih baru jauh lebih pendek (~120–180 byte) dan memuat semua 
 
 Tujuan: angka objektif pemakaian baterai per hari supaya optimasi jam bisa diukur sebelum/sesudah.
 
-- **Penyimpanan:** satu hash Redis `t3-gauge:diag:battery` (ganti lewat env `BATTERY_STORAGE_KEY`) yang dipakai sebagai ring buffer 336 slot (14 hari x 24 jam). Field = `floor(rx / 3600) % 336`, nilai = `rx:bat:src` (mis. `1797252120:98:b`, `src` `-` kalau header nggak menyebutnya). Request berikutnya di jam yang sama menimpa slot itu (sampel terakhir menang), dan slot milik 14 hari lalu tertimpa slot yang sama hari ini, jadi hash nggak pernah lebih dari 336 field (~9 KB) dan nggak butuh `LTRIM`/`HDEL`/`EXPIRE`. Waktu sampel = waktu terima server (`rx`), bukan jam jam tangan.
+- **Penyimpanan:** satu hash Redis `t3-gauge:diag:battery` (ganti lewat env `BATTERY_STORAGE_KEY`) yang dipakai sebagai ring buffer 336 slot (14 hari x 24 jam). Field = `floor(rx / 3600) % 336`, nilai = `rx:bat:src[:dm]` (mis. `1797252120:98:b:1`; `src` `-` kalau header nggak menyebutnya, `:dm` cuma kalau header memuat mode layar). Request berikutnya di jam yang sama menimpa slot itu (sampel terakhir menang), dan slot milik 14 hari lalu tertimpa slot yang sama hari ini, jadi hash nggak pernah lebih dari 336 field (~9 KB) dan nggak butuh `LTRIM`/`HDEL`/`EXPIRE`. Waktu sampel = waktu terima server (`rx`), bukan jam jam tangan.
 - **Biaya:** `HSET` ikut pipeline `LPUSH`/`LTRIM` yang sudah ada (tetap 1 HTTP round trip). Dedupe di memori instance: `HSET` dilewati kalau (jam, `bat`) sama dengan yang terakhir ditulis. Biasanya ~1–2 command per jam (~1,5–3 ribu/bulan); batas atas kalau semua `GET` menulis ~13 ribu/bulan. Dedupe itu best effort per instance (instance dingin menulis ulang sekali), nggak memengaruhi kebenaran data selain kemungkinan selisih 1% di jam yang sama.
 - **Laju pengurasan** (`GET /api/diag` -> `watch.batteryHistory.drain.h24` dan `.d7`, jendela 24 jam dan 7 hari mundur dari sekarang). Sampel diurutkan, lalu tiap pasangan berurutan (a, b) diperlakukan begini:
   - `b.bat > a.bat` = cas, pasangan **dibuang** dan waktunya dihitung ke `excluded.chargingHours`;
@@ -213,7 +214,9 @@ Untuk debugging dari laptop, bukan untuk jam.
       "lastAt": 1797252120,
       "drain": {
         "h24": { "pctPerDay": 18.2, "dataHours": 20, "pairs": 20 },
-        "d7": { "pctPerDay": 21, "dataHours": 140.5, "pairs": 140 }
+        "d7": { "pctPerDay": 21, "dataHours": 140.5, "pairs": 140 },
+        "aod": { "pctPerDay": 24, "dataHours": 90, "pairs": 90 },
+        "off": { "pctPerDay": 11, "dataHours": 40, "pairs": 40 }
       },
       "excluded": { "chargingHours": 6, "gapHours": 0 },
       "series": [ { "t": 1797248520, "bat": 91, "src": "b" } ]
@@ -224,6 +227,7 @@ Untuk debugging dari laptop, bukan untuk jam.
 ```
 *(angka contoh karangan)*
 
+- `watch.batteryHistory.drain.aod` / `.off` *(1.0.1+)*: laju turun khusus waktu layar always-on / mati selama 14 hari; pasangan sampel dihitung hanya kalau dua-duanya melaporkan mode yang sama.
 - `watch.batteryHistory`: ringkasan riwayat baterai per jam (bagian 3b; `series` hanya muncul dengan `?battery=N`). `null` kalau pembacaannya gagal, bagian lain laporan tetap keluar.
 - `snapshot`: info snapshot usage terakhir (`null` kalau belum ada atau gagal dibaca).
 - `watch.latest` / `lastSeenAgeSec`: entri terbaru dan umurnya (`null` kalau belum ada).

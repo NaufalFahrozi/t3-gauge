@@ -592,6 +592,8 @@ test('formatBatteryDrain renders drain rates and degrades gracefully', () => {
     formatBatteryDrain(history),
     '18.2%/day (24h, 20h data), 21%/day (7d, 150.5h data), excl. charging; skipped 3h charging + 0h gaps (7d)',
   );
+  const split = { ...history, drain: { ...history.drain, aod: { pctPerDay: 25.1, dataHours: 40 }, off: { pctPerDay: null, dataHours: 0 } } };
+  assert.match(formatBatteryDrain(split), /, 25\.1%\/day \(always-on, 40h data\), excl\. charging/);
   assert.equal(formatBatteryDrain(undefined), null);
   assert.equal(formatBatteryDrain({ samples: 0, drain: history.drain }), 'no hourly battery samples yet (collected from the next watch request)');
   assert.match(

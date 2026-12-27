@@ -116,7 +116,8 @@ export function createUpstashDiagStore(
   const batteryKey = env.BATTERY_STORAGE_KEY || DEFAULT_BATTERY_STORAGE_KEY;
   // Last battery sample this process wrote, so the many requests inside one hour that
   // report the same percentage cost no extra Redis command (best effort, per instance).
-  let lastBattery: { hour: number; bat: number } | null = null;
+  // A changed resting mode (always-on / off) is written too; an awake screen (glance, app) never replaces it on its own.
+  let lastBattery: { hour: number; bat: number; dm: number | undefined } | null = null;
 
   return {
     async pushDiag(entry: DiagEntry): Promise<void> {
@@ -124,13 +125,15 @@ export function createUpstashDiagStore(
       pipeline.lpush(key, JSON.stringify(entry));
       pipeline.ltrim(key, 0, MAX_DIAG_ENTRIES - 1);
 
-      let written: { hour: number; bat: number } | null = null;
+      let written: typeof lastBattery = null;
       if (entry.bat !== undefined) {
         const hour = hourIndex(entry.rx);
-        if (lastBattery?.hour !== hour || lastBattery.bat !== entry.bat) {
+        const restingModeChanged = entry.dm !== undefined && entry.dm > 0 && lastBattery?.dm !== entry.dm;
+        if (lastBattery?.hour !== hour || lastBattery.bat !== entry.bat || restingModeChanged) {
           const sample: BatterySample = { ts: entry.rx, bat: entry.bat, src: entry.src ?? null };
+          if (entry.dm !== undefined) sample.dm = entry.dm;
           pipeline.hset(batteryKey, { [batterySlot(entry.rx)]: encodeBatterySample(sample) });
-          written = { hour, bat: entry.bat };
+          written = { hour, bat: entry.bat, dm: entry.dm };
         }
       }
       await pipeline.exec();

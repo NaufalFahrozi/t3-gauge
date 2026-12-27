@@ -6,6 +6,7 @@
  * Since watch 0.3.3 also: `wt` (watch clock), `nk`/`nt` (last notification),
  * `bs` (BLE skips), `al`/`at` (alert settings), `pv`/`ux` (UI counters),
  * `ec` (top error codes), `fw`/`cq` (firmware / Connect IQ version).
+ * Since watch 1.0.1 also: `dm` (display mode).
  *
  * Parsing is strict and never throws: a header without `v=1`, with non-ASCII
  * bytes, or over the size cap is dropped whole; unknown keys and invalid values
@@ -34,6 +35,8 @@ export interface DiagFields {
   ma?: number;
   /** Battery percent. */
   bat?: number;
+  /** Display mode when the header was built: 0 awake, 1 always-on / low power, 2 off (`System.getDisplayMode`). */
+  dm?: number;
   /** Notifications shown. */
   nf?: number;
   /** Last error code (0 = UNKNOWN_ERROR if `let` is set, otherwise none) and when it happened (Unix sec). */
@@ -96,6 +99,7 @@ const FIELD_SPECS: Readonly<Record<keyof DiagFields, FieldSpec>> = {
   ma: COUNTER,
   nf: COUNTER,
   bat: { kind: 'int', min: 0, max: 100 },
+  dm: { kind: 'int', min: 0, max: 2 },
   le: { kind: 'int', min: -99999, max: 99999 },
   let: UNIX_SEC,
   ver: { kind: 'str', pattern: /^[0-9A-Za-z._-]{1,16}$/ },

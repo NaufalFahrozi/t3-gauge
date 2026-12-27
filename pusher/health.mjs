@@ -464,6 +464,11 @@ export function formatBatteryDrain(history) {
       parts.push(`n/a (${label})`);
     }
   }
+  // Split by screen mode (watch 1.0.1+): tells an always-on screen apart from everything else.
+  for (const [key, label] of [['aod', 'always-on'], ['off', 'screen off']]) {
+    const w = history.drain?.[key];
+    if (Number.isFinite(w?.pctPerDay)) parts.push(`${w.pctPerDay}%/day (${label}, ${w.dataHours}h data)`);
+  }
   if (!parts.length) return null;
   if (!Number.isFinite(history.samples) || history.samples === 0) {
     return `no hourly battery samples yet (collected from the next watch request)`;

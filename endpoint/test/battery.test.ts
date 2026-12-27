@@ -28,7 +28,11 @@ describe('battery sample encoding', () => {
     assert.equal(encodeBatterySample(sample), `${BASE}:98:b`);
     assert.deepEqual(decodeBatterySample(encodeBatterySample(sample)), sample);
     assert.deepEqual(decodeBatterySample(`${BASE}:7:-`), { ts: BASE, bat: 7, src: null });
-    for (const bad of [null, 5, '', 'x', `${BASE}:101:b`, `${BASE}:5:z`, `0:5:b`, `${BASE}:5`, `${BASE}:5:b:9`]) {
+    // 4th part = display mode (since watch 1.0.1); older 3-part values stay readable.
+    const withMode: BatterySample = { ...sample, dm: 1 };
+    assert.equal(encodeBatterySample(withMode), `${BASE}:98:b:1`);
+    assert.deepEqual(decodeBatterySample(`${BASE}:98:b:1`), withMode);
+    for (const bad of [null, 5, '', 'x', `${BASE}:101:b`, `${BASE}:5:z`, `0:5:b`, `${BASE}:5`, `${BASE}:5:b:9`, `${BASE}:5:b:3`, `${BASE}:5:b:`]) {
       assert.equal(decodeBatterySample(bad), null, String(bad));
     }
   });
@@ -96,6 +100,24 @@ describe('computeDrain', () => {
   });
 });
 
+describe('drain by display mode', () => {
+  it('splits always-on from screen-off time and ignores mixed or unknown pairs', () => {
+    const m = (h: number, bat: number, dm?: number): BatterySample => (dm === undefined ? s(h, bat) : { ...s(h, bat), dm });
+    const samples = [
+      m(0, 90), m(1, 89), // unknown mode
+      m(2, 88, 1), m(3, 87, 1), m(4, 86, 1), // always-on: 2% over 2 h
+      m(5, 85, 2), m(7, 84, 2), // mixed pair skipped, then off: 1% over 2 h
+      m(8, 83, 0), m(9, 82, 2), // awake at the sample: skipped
+    ];
+    const out = summarizeBattery(samples, BASE + 9 * H);
+    assert.deepEqual(out.drain.aod, { pctPerDay: 24, dataHours: 2, pairs: 2 });
+    assert.deepEqual(out.drain.off, { pctPerDay: 12, dataHours: 2, pairs: 1 });
+    assert.equal(out.drain.d7.pairs, 8);
+    const none = summarizeBattery([s(0, 90), s(1, 89)], BASE + H);
+    assert.deepEqual(none.drain.aod, { pctPerDay: null, dataHours: 0, pairs: 0 });
+  });
+});
+
 describe('summarizeBattery', () => {
   it('reports 24h and 7d rates and an optional raw series', () => {
     const samples: BatterySample[] = [];
@@ -132,6 +154,8 @@ describe('summarizeBattery', () => {
       drain: {
         h24: { pctPerDay: null, dataHours: 0, pairs: 0 },
         d7: { pctPerDay: null, dataHours: 0, pairs: 0 },
+        aod: { pctPerDay: null, dataHours: 0, pairs: 0 },
+        off: { pctPerDay: null, dataHours: 0, pairs: 0 },
       },
       excluded: { chargingHours: 0, gapHours: 0 },
     });
@@ -192,6 +216,20 @@ describe('Upstash battery ring buffer', () => {
 
     assert.equal(calls.filter((c) => c === 'hset').length, 3);
     assert.equal(calls.filter((c) => c === 'lpush').length, 5);
+  });
+
+  it('an awake sample (glance or app) does not lock the hour: the resting screen mode still gets stored', async () => {
+    const { redis, calls } = fakeRedis();
+    const store = createUpstashDiagStore(ENV, redis);
+    const hourStart = BASE - (BASE % H) + H;
+    const at = (sec: number, src: 'b' | 'g', dm: number): DiagEntry => ({ v: 1, rx: hourStart + sec, bat: 85, src, dm });
+
+    await store.pushDiag(at(120, 'g', 0));
+    await store.pushDiag(at(420, 'b', 1)); // always-on: replaces the awake sample
+    await store.pushDiag(at(720, 'b', 1)); // nothing new
+    await store.pushDiag(at(800, 'g', 0)); // awake again: ignored
+    assert.equal(calls.filter((c) => c === 'hset').length, 2);
+    assert.deepEqual((await store.getBattery(hourStart + H)).map((x) => [x.ts, x.dm]), [[hourStart + 420, 1]]);
   });
 
   it('keeps the last write of an hour, overwrites a 14-day-old slot, and reads back oldest first', async () => {
