@@ -80,7 +80,7 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 
 - **Repo publik, jadi jangan commit secret atau data pribadi**: token T3, `PUSH_SECRET`, `READ_TOKEN`, URL ber-token, developer key Garmin (`*.der`), snapshot asli (`pusher/out/`), angka usage asli, path/username laptop. Dokumentasi & screenshot pakai `pusher/sample-snapshot.mjs`. Sebelum commit: `git status` + grep secret.
 - **Jangan deploy, publish ke Connect IQ Store, atau mendaftarkan Task Scheduler tanpa izin Nopal.** Yang sudah diizinkan: repo GitHub publik ini dengan commit & push rutin, dan deploy `endpoint/` ke Vercel oleh thread endpoint.
-- Logo Claude/Gemini di `watch/resources/drawables/` cuma dari aset resmi, sumbernya dicatat di `watch/resources/drawables/LOGOS.md`. Merek milik pemiliknya; cek ulang izinnya kalau suatu saat mau publish.
+- Logo Claude/Gemini di `watch/resources/drawables/` cuma dari aset resmi, sumbernya dicatat di `watch/resources/drawables/LOGOS.md`. Cek ulang izinnya kalau mau publish.
 - Konfigurasi T3 Code read-only dari proyek ini. Token T3 cuma boleh scope `orchestration:read`, TTL pendek, revoke setelah dipakai, jangan pernah di-log.
 - Author commit "Naufal Fahrozi" dengan email noreply GitHub (sudah diset di config repo ini), tanpa atribusi/co-author AI.
 - Klaim teknis (device id, API level, memori, interval, perilaku `makeWebRequest`) harus dicek ke SDK/docs resmi, jangan dari ingatan; cantumkan sumber.
@@ -88,7 +88,7 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 ## Progres terakhir
 
 **Keputusan Nopal:** fokus provider Claude + Antigravity (struktur tetap per-provider); sumber data T3 Code; endpoint Vercel + Upstash (live); repo publik + push rutin; logo resmi; teks UI Inggris minimal; visual-first (cincin + bar); hampir realtime; model Gemini cuma Neon/Helium; **`v0.4.0` = angka sisa 100→0 di semua tampilan jam**; jam reset selalu format 24 jam (`18:28`, tanpa AM/PM); **proyeksi kuota dibatalkan**; **`v0.5.0` = watch face khusus T3 Gauge** (wajib HR + baterai jam dari complication bawaan Garmin, tanpa langkah, tenang/estetik, detail tetap di glance/app) + complication dari app + perkiraan reset offline; wajib di watch face: HR, baterai, hari, tanggal; estetika di atas segalanya, empat subdial terlalu penuh; tanpa notifikasi agent T3.
-**Diputuskan agent (mandat "urus pokoknya"):** ambang stale 30 menit; Task Scheduler cuma saat login; layout 3 halaman + menu Settings di jam (`Menu2` + Storage) + installer MTP `watch/install.mjs`; watch face membaca data lewat complication privat app (bukan fetch sendiri).
+**Diputuskan agent (mandat "urus pokoknya"):** ambang stale 30 menit; Task Scheduler cuma saat login; layout 3 halaman + menu Settings di jam; watch face membaca data lewat complication privat app (bukan fetch sendiri).
 
 **Riwayat ringkas (detail di CHANGELOG & rilis GitHub):** `v0.1.0`–`v0.4.0` (14–16 Des) pusher + endpoint + app jam + diagnostics; `v0.5.0`–`v0.6.0` (17–18 Des) dua watch face, complication privat, kesegaran Gemini < 10 menit, riwayat baterai 14 hari. Keputusan Nopal: akurasi/kesegaran di atas baterai (polling tetap 5 menit); **setiap desain watch face wajib dinilai ≥3 juri** (mayoritas). Pindah region ke `sin1` ditunda (butuh DB Upstash baru). Build simulator **jangan** pakai `watch/.env` asli (cukup `CIQ_DEV_KEY`).
 
