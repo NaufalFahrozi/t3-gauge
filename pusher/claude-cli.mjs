@@ -6,7 +6,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { constants, homedir, setPriority, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // Jarak minimum antar-cek sumber cadangan (Claude maupun Antigravity), sekaligus umur angka yang dianggap perlu
@@ -105,11 +105,19 @@ export function pickCliTargets(providers, { checkedAt, eligible, state, now = Da
   });
 }
 
+// Dari Task Scheduler lewat `conhost --headless`, Windows menahan kecepatan CLI tanpa jendela: `/usage` 29-44 dtk dan
+// kadang timeout, padahal 5-7 dtk kalau dijalankan biasa. Prioritas task nggak berpengaruh; sedikit di atas normal untuk
+// proses CLI-nya mengembalikan ke ~5 dtk (diukur 28 Des 2026). Gagal menaikkan = tetap jalan, cuma lebih lambat.
+function boost(child) {
+  try { setPriority(child.pid, constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* proses keburu selesai */ }
+}
+
 function run(bin, args, timeout, env) {
   return new Promise((resolve, reject) => {
     const child = execFile(bin, args, { env: childEnv(env), cwd: tmpdir(), windowsHide: true, timeout, maxBuffer: 4 << 20 },
       // Output bisa memuat email atau detail akun: jangan pernah ikut ke pesan error.
       (err, stdout) => (err ? reject(new Error(`claude ${args[0]} gagal (${err.killed ? 'timeout' : err.code ?? 'error'})`)) : resolve(stdout)));
+    boost(child);
     child.stdin?.end();
   });
 }
