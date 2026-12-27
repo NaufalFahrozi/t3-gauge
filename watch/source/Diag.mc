@@ -42,7 +42,7 @@ import Toybox.Time;
 //! kalau file itu sudah dibuat (SDK docs Core_Topics/Debugging; `node watch/logs.mjs --enable`).
 (:background :glance)
 module Diag {
-    const APP_VERSION = "1.0.0";
+    const APP_VERSION = "1.0.1";
     const MAX_EV = 16;
     const MAX_EC = 10;
     //! Anggaran header X-T3G-Diag (server menolak > 256 byte; sisa 16 byte untuk jaga-jaga).
@@ -121,7 +121,7 @@ module Diag {
                 d.put("ec", ec);
             }
             save(d, [now, src, code, ms]);
-            System.println("[T3G " + now + "] " + src + " " + code + " " + ms + "ms mem=" + used + "/" + st.totalMemory + " bat=" + bat + "%");
+            System.println("[T3G " + now + "] " + src + " " + code + " " + ms + "ms mem=" + used + "/" + st.totalMemory + " bat=" + bat + "% dm=" + displayMode());
         } catch (e) {
         }
     }
@@ -162,7 +162,7 @@ module Diag {
     //! inversi prioritas; pasangan nggak pernah dipotong di tengah. Satu-satunya yang bisa menyusut
     //! adalah `ec` (3 -> 2 -> 1 kode). Field latency/peak memory/counter opsional hanya dikirim kalau
     //! > 0; baterai dan jam jam tangan dibaca live.
-    //! Urutan: identitas & counter fetch, jam (wt), error terakhir, baterai/RAM, notifikasi terakhir,
+    //! Urutan: identitas & counter fetch, jam (wt), error terakhir, baterai/mode layar/RAM, notifikasi terakhir,
     //! latency, peak RAM, jumlah notifikasi, setelan alert, skip BLE, counter UI, histogram error,
     //! firmware. Firmware jarang berubah, jadi cuma "naik kelas" (sebelum counter UI) tiap request ke-12
     //! (termasuk yang pertama); selebihnya paling akhir.
@@ -181,6 +181,8 @@ module Diag {
                 s = addPart(s, ";le=" + num(d, "le") + ";let=" + num(d, "let"));
             }
             s = addPart(s, ";bat=" + clampBat(st.battery));
+            var dm = displayMode();
+            if (dm >= 0) { s = addPart(s, ";dm=" + dm); }
             if (st.usedMemory > 0) { s = addPart(s, ";mem=" + st.usedMemory); }
             var nk = d.get("nk");
             if (nk instanceof String) {
@@ -209,6 +211,16 @@ module Diag {
         } catch (e) {
         }
         return s;
+    }
+
+    //! Mode layar saat ini: 0 = menyala penuh, 1 = always-on, 2 = mati, -1 = nggak diketahui. Dikirim bareng
+    //! baterai supaya boros karena always-on bisa dipisahkan dari sebab lain.
+    function displayMode() as Number {
+        try {
+            return (System has :getDisplayMode) ? System.getDisplayMode() as Number : -1;
+        } catch (e) {
+            return -1;
+        }
     }
 
     //! ";fw=<major>.<minor 2 digit>;cq=<versi Connect IQ>" dari System.DeviceSettings.firmwareVersion

@@ -2,6 +2,18 @@
 
 All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Watch build `1.0.1` (diagnostics only, nothing changes on screen).
+
+### Diagnostics
+- The watch now reports its screen mode (awake, always-on, off) with each background fetch, as `dm` in `X-T3G-Diag`. `/api/diag` and `health.mjs` use it to show battery drain separately for always-on and screen-off time, so an always-on screen is no longer mistaken for something the app does.
+- The Caliber log line (`node watch/logs.mjs --enable --caliber`) also shows how often the always-on screen was drawn during the last sleep, how long each draw took, and the battery level.
+- `node watch/logs.mjs` now also pulls the rotated `.BAK` logs of the Caliber watch face; most of its history was left on the watch before.
+
+### Fixed
+- The Claude CLI fallback took 29-44 s, and sometimes timed out, when Task Scheduler started the pusher in a hidden console. Windows slows such processes down; the CLI now runs slightly above normal priority and a full check takes 7-10 s (measured through Task Scheduler).
+
 ## [1.0.0] - 2026-12-25
 
 The watch now tells you about the limit that actually stops you, and numbers can keep updating while T3 Code is closed: Claude right away, Gemini after a one-time sign-in per account. The Caliber watch face also gets a smoothly sweeping second hand.

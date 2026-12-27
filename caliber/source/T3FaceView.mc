@@ -66,6 +66,11 @@ class T3FaceView extends WatchUi.WatchFace {
     var _frames as Number = 0;
     var _drawMs as Number = 0;
     var _maxMs as Number = 0;
+    // Sama, untuk masa tidur sebelumnya: gambar always-on (0 = layar mati), lamanya, dan callback complication.
+    var _aodN as Number = 0;
+    var _aodMs as Number = 0;
+    var _calls as Number = 0;
+    var _slept as String = "";
 
     var _fDate as WatchUi.FontResource;
     var _fLbl as WatchUi.FontResource;
@@ -134,6 +139,7 @@ class T3FaceView extends WatchUi.WatchFace {
     function onExitSleep() as Void {
         _awake = true;
         _tick = null;
+        _slept = " tidur: aod=" + _aodN + "x" + (_aodN > 0 ? _aodMs / _aodN : 0) + "ms cb=" + (_data.calls - _calls);
         _data.findQuota();
         resetStats();
         startSweep();
@@ -173,9 +179,10 @@ class T3FaceView extends WatchUi.WatchFace {
         var ms = System.getTimer() - _t0;
         if (_frames > 1 && ms > 0) {
             System.println("[Caliber] " + by + " " + _frames + " frame " + ms + "ms fps=" + (_frames * 1000.0 / ms).format("%.1f")
-                + " draw=" + (_drawMs.toFloat() / _frames).format("%.1f") + "ms max=" + _maxMs + "ms");
+                + " draw=" + (_drawMs.toFloat() / _frames).format("%.1f") + "ms max=" + _maxMs + "ms" + _slept + " bat=" + System.getSystemStats().battery.format("%.1f"));
         }
         _frames = 0;
+        _slept = "";
     }
 
     function onFrame() as Void {
@@ -198,6 +205,9 @@ class T3FaceView extends WatchUi.WatchFace {
     function onEnterSleep() as Void {
         _awake = false;
         stopSweep();
+        _aodN = 0;
+        _aodMs = 0;
+        _calls = _data.calls;
         WatchUi.requestUpdate();
     }
 
@@ -227,6 +237,8 @@ class T3FaceView extends WatchUi.WatchFace {
         if (!_awake && System.getDeviceSettings().requiresBurnInProtection) {
             clear(dc);
             drawAod(dc, m);
+            _aodN++;
+            _aodMs += System.getTimer() - began;
             return;
         }
 

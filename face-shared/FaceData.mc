@@ -20,6 +20,7 @@ class FaceData {
     var _cb as Boolean = false;
     var _hrSub as Boolean = false;
     var _battSub as Boolean = false;
+    var calls as Number = 0;   // jumlah callback complication (untuk log ukuran Caliber)
 
     function initialize() {
     }
@@ -84,6 +85,7 @@ class FaceData {
     //! Nggak memanggil WatchUi.requestUpdate: watch face sudah digambar ulang tiap detik saat bangun dan
     //! tiap menit saat tidur, jadi nilai baru ikut terbawa di gambar berikutnya.
     function onComplication(id as Complications.Id) as Void {
+        calls++;
         try {
             take(Complications.getComplication(id));
         } catch (e) {

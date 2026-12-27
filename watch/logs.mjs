@@ -31,7 +31,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // jadi kedua namanya disiapkan.
 const LOG_TARGETS = { app: ['T3Gauge.TXT'], caliber: ['T3GaugeCaliber.TXT', 'T3GaugeFace.TXT'] };
 const TEXT_LOGS = Object.values(LOG_TARGETS).flat();
-const LOG_FILES = ['CIQ_LOG.YAML', 'CIQ_LOG.BAK', 'CIQ_LOG.TXT', ...TEXT_LOGS, 'T3Gauge.BAK', 'T3Gauge.PRF', 'AiUsage.TXT'];
+const LOG_FILES = ['CIQ_LOG.YAML', 'CIQ_LOG.BAK', 'CIQ_LOG.TXT', ...TEXT_LOGS, ...TEXT_LOGS.map((f) => f.replace('.TXT', '.BAK')), 'T3Gauge.PRF', 'AiUsage.TXT'];
 const ROOT_FILES = ['ERR_LOG.txt'];
 const USAGE = 'Pakai: node watch/logs.mjs [--enable | --disable] [--caliber] [--device "<nama>"]';
 
