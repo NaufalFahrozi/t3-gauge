@@ -36,7 +36,7 @@ node pusher/sample-snapshot.mjs                 # snapshot contoh untuk simulato
 node pusher/dev-server.mjs                      # server lokal untuk simulator
 node pusher/push.mjs --t3-closed --dry-run      # simulasi T3 tertutup (sumber CLI resmi)
 node pusher/login.mjs                           # status login Gemini tanpa T3 (login: --account <nama>)
-# build watch: isi watch/.env (lihat .env.example; CIQ_DEV_KEY = developer key .der di LUAR repo)
+# build watch: isi watch/.env (lihat .env.example; CIQ_DEV_KEY = developer key .der; salinan utama + cadangan lokal di LUAR semua repo, jangan ganti: update di jam butuh key yang sama)
 node watch/build.mjs            # -> watch/bin/T3Gauge.prg (monkeyc -d fr165 -w -l 2; opsi --profile untuk -k)
 node watch/build.mjs --run      # build + monkeydo ke simulator yang sudah terbuka (simulator.exe di folder bin SDK)
 node watch/install.mjs          # sideload bin/T3Gauge.prg ke jam via MTP (opsi --build, --device "<nama>", --prg <path>)
