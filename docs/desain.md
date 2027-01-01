@@ -460,3 +460,25 @@ Nopal: jarum detik yang berdetak tiap detik terasa "out of the place", minta sap
 Keputusan: **F** (2 lawan 1) dengan semua perbaikan di atas. Versi finalnya direview ulang: **ketiganya "layak kirim"**. Yang nggak diambil: membuang cincin halus subdial (dulu sengaja dipertahankan) dan meredupkan indeks jam. Halo nggak diubah: jam digital tanpa detik memang sudah tenang.
 
 Review kode Neon menemukan lima bug, semuanya diperbaiki sebelum dipasang; yang terpenting, jarum menit di always-on bisa menunjuk satu menit terlalu cepat.
+
+## Putaran 10 (v1.1, belum dirilis): v1.0.1 dipertajam (1-2 Jan 2027)
+
+Nopal menolak desain "tenang" (`f3e3489`) karena membuang gelombang jantung, 10 bar baterai, dan subdial, lalu menambah jam reset di face. Dasarnya dikembalikan ke `v1.0.1` piksel demi piksel (`cb1c486`), baru dipertajam.
+
+**Burik di v1.0.1 dan perbaikannya**
+| Temuan (diperbesar 4-6x) | Perbaikan |
+|---|---|
+| Gelombang 1 px patah-patah, tebalnya melompat | Dirender 8x lalu diperkecil (`make-dial.py`) |
+| Bar baterai selang-seling 3 dan 4 px | Semua 4 px, celah 4 px |
+| Tick bergerigi, poros subdial berbentuk plus, piringan kehijauan | Gambar jadi dengan abu-abu netral untuk RGB565 |
+| Batang huruf kecil jadi dua kolom abu-abu | Font `--snap` ke piksel (dua face) |
+| Tepi miring jarum bergerigi | Lapisan abu-abu setengah piksel; galat terhadap jarum ideal turun 13-39% di tiga dari empat sudut uji, sama di satu sudut |
+| Bayangan jarum detik menghapus jarum menit saat lewat | Bayangannya digambar di bawah jarum |
+
+**Juri buta** (Sonnet, Neon, Helium; urutan huruf beda tiap juri)
+| | Putaran 1 | Putaran 2 |
+|---|---|---|
+| Dipertajam vs v1.0.1 | Menang 3/3 (Halo juga 3/3, tipis) | Menang 3/3 |
+| Dial logam bergradasi | Slop 3/3 (gradasinya berbintik di RGB565), dibuang | - |
+| Jarum baja faset | Nomor 1 di Neon, nomor 2 di dua lainnya | Kalah 3/3 dari yang dipertajam, dibuang |
+| Gelombang jantung bergerak | Terus-terusan: ditolak 2 dari 3 | Sekali saat bangun: diterima 3/3 |

@@ -4,7 +4,14 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
-Watch build `1.0.1` (diagnostics only, nothing changes on screen).
+Watch build `1.1.0`. The watch faces keep the v1.0.1 layout.
+
+### Watch faces
+- **Sharper:** the Caliber dial, subdials and heart wave are drawn at 8x and scaled down, battery bars are even, small letters sit on whole pixels, and diagonal hands have smoother edges. Halo gets the same letter treatment.
+- **Lighter to draw:** only the part that changed is redrawn. In the simulator the slowest Caliber frame after a wake takes about a third of the time, and an ordinary Halo frame a fraction of it.
+- The second hand no longer wipes out the minute hand for a moment when it passes over it.
+
+Earlier watch build `1.0.1` (diagnostics only).
 
 ### Diagnostics
 - The watch now reports its screen mode (awake, always-on, off) with each background fetch, as `dm` in `X-T3G-Diag`. `/api/diag` and `health.mjs` use it to show battery drain separately for always-on and screen-off time, so an always-on screen is no longer mistaken for something the app does.

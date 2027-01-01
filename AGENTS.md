@@ -47,9 +47,9 @@ node watch/build.mjs --caliber --sample normal|low|weekly|stale|est|codex|same|s
 node --test pusher/*.test.mjs watch/*.test.mjs   # unit test skrip Node
 node watch/install.mjs --caliber|--halo [--build]  # sideload watch face (hapus legacy Face/Hairline otomatis)
 node watch/build.mjs --halo [--sample <state>]     # watch face Halo -> bin/T3GaugeHalo.prg
-# ukur & bandingkan watch face di simulator (Windows; rev = commit, "." = folder kerja, ".:plate" = dengan varian Look.mc)
+# ukur & bandingkan watch face di simulator (Windows; rev = commit, "." = folder kerja, ".:pulse" = dengan varian)
 python docs/tools/bench_faces.py caliber 3120d26 .   # ms per gambar, heap (3120d26 = v1.0.1)
-python docs/tools/cycle_faces.py [--rev <commit>] <folder> caliber normal low normal@0722 normal:aod   # potret banyak state (env LOOK=plate)
+python docs/tools/cycle_faces.py [--rev <commit>] <folder> caliber normal low normal@0722 normal:aod   # potret banyak state (env LOOK=pulse)
 python docs/tools/diff_faces.py <folder lama> <folder baru>   # beda piksel
 # visual README (Windows, Python + opencv/numpy/Pillow; angka contoh saja)
 python docs/tools/capture_sim.py     # screenshot simulator -> docs/screenshots (SS_CALIBER=1, SS_HALO=1, SS_ONLY=..., SS_OUT=...)
@@ -111,6 +111,7 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 **1 Jan 2027, cabang `feat/v1.1` (belum di-push, dipasang, atau dirilis):**
 - `cb1c486` = titik aman: face `v1.0.1` piksel-identik, tapi cuma bagian yang berubah yang digambar ulang; `866c0a5` lebih ringan lagi; `67c901e` lapisan tajam (dial, subdial, gelombang dirender 8x oleh `caliber/tools/make-dial.py`; font `--snap`; Halo memakai buffer). Desain "tenang" `f3e3489` ditolak Nopal.
 - Ikut masuk: simpan/pulihkan setelan, filter provider, log kedua face (`face-shared/FaceLog.mc`, laporan `node watch/face-report.mjs`), glance & detail app lebih jelas.
-- `caliber/source/Look.mc`: tiga varian Caliber (`PLATE` dial logam, `PULSE` gelombang berjalan seirama BPM, `STEEL` jarum faset), semuanya mati sampai Nopal memilih. Yang nggak dipilih dihapus beserta gambarnya.
+- Varian Caliber (`docs/desain.md` Putaran 10): dial logam & jarum baja kalah di juri, dibuang (jarum baja masih ada di `ef0d701`). `Look.PULSE` (gelombang digambar sekali, ±1 dtk, seirama BPM saat bangun) disukai 3/3 juri, **mati sampai Nopal setuju**.
+- Info Caliber yang tertutup jarum sudah dihitung: nggak ada yang tertutup > 1/4 luasnya lebih dari 3,3% waktu, jadi blok nggak perlu digeser.
 
 **Langkah berikutnya:** Nopal memilih tampilan; lalu pasang di jam dan bandingkan `face-report.mjs` dengan angka `v1.0.1` di atas.
