@@ -95,7 +95,8 @@ def build(rev: str, kind: str, sdk: Path, key: str) -> Path:
     assert txt.count(head) == 1
     cal = kind == "caliber"
     bench = BENCH
-    for a, b in (("FRESH", 'if (k == 0) { _key = ""; _tick = null; }' if cal else ""),
+    halo_buf = not cal and "_buf" in txt  # v1.0.1 Halo draws everything every time
+    for a, b in (("FRESH", 'if (k == 0) { _key = ""; _tick = null; }' if cal else "if (k == 0) { _min = -1; }" if halo_buf else ""),
                  # A running sweep timer (never started here) is what onExitSleep leaves behind.
                  ("WAKE", "_timer = new Timer.Timer(); _tick = null;" if cal else ""),
                  ("SETTLE", "_timer = null; _tick = null;" if cal else ""),

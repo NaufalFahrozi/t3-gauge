@@ -10,6 +10,9 @@ sebelum rasterisasi, supaya nol polos (keputusan desain watch face, docs/desain-
 --wght <n>: untuk font variabel (misalnya Roboto Condensed[wght]), set sumbu bobot ke n (500 = Medium)
 lewat Pillow FreeTypeFont.set_variation_by_axes.
 
+--snap: geser dan regangkan tiap glyph sedikit (di bawah 1 px) supaya batang hurufnya jatuh tepat di piksel, dan bulatkan
+tinggi huruf besar ke piksel utuh. Dipakai font kecil watch face: tanpa ini I, L, N, 4 jadi dua kolom abu-abu yang buram.
+
 Contoh (font ini diuji di ronde 3 lalu nggak dipakai, lihat docs/desain.md):
     python watch/tools/make-font.py BarlowCondensed-Medium.ttf 26 watch/resources/fonts/num
 Butuh Pillow (dan fontTools untuk --plain-zero).
@@ -57,6 +60,43 @@ def plain_zero(ttf: str) -> str:
     return str(tmp)
 
 
+def snapped(ttf: str, size: int, glyphs: str, wght: float | None) -> dict:
+    """{huruf: (larik liputan 0..1, x0, y0)} relatif ke titik kiri-baseline."""
+    import numpy as np
+
+    s = 16 if size < 40 else 6  # supersampling
+    font = ImageFont.truetype(ttf, size * s)
+    if wght is not None:
+        font.set_variation_by_axes([wght if a["name"] in (b"Weight", "Weight") else a["default"] for a in font.get_variation_axes()])
+    n, left, base = size * 2, 4, int(size * 1.4)
+    cap = -font.getbbox("1" if "1" in glyphs else glyphs[0], anchor="ls")[1] / s
+    vs = round(cap) / cap
+    reach = min(0.06, 1.2 / size)
+    out = {}
+    for ch in glyphs:
+        im = Image.new("L", (n * s, n * s))
+        ImageDraw.Draw(im).text((left * s, base * s), ch, font=font, anchor="ls", fill=255)
+        best, pick = None, None
+        for sx in np.linspace(1 - reach, 1 + reach, 7):
+            # Regang vertikal dan horizontal sekali, lalu geser dengan menggulung kolom.
+            m = (1 / sx, 0, left * s - left * s / sx, 0, 1 / vs, base * s - base * s / vs)
+            hi = np.asarray(im.transform(im.size, Image.AFFINE, m, Image.BILINEAR), dtype=float) / 255
+            rows = hi.reshape(n, s, n * s).mean(1)
+            for dx in range(-s // 2, s // 2):
+                a = np.roll(rows, dx, 1).reshape(n, n, s).mean(2)
+                score = ((a - 0.5) ** 2)[a > 0.02].sum() / max(1e-6, a.sum()) - abs(sx - 1) * 0.35
+                if best is None or score > best:
+                    best, pick = score, a
+        a = np.where(pick < 0.02, 0, pick)
+        ys, xs = np.nonzero(a)
+        if len(xs) == 0:
+            out[ch] = (np.zeros((0, 0)), 0, 0)
+        else:
+            x0, y0 = xs.min(), ys.min()
+            out[ch] = (a[y0:ys.max() + 1, x0:xs.max() + 1], int(x0) - left, int(y0) - base)
+    return out
+
+
 def main() -> None:
     argv = sys.argv[1:]
     wght = None
@@ -64,7 +104,7 @@ def main() -> None:
         i = argv.index("--wght")
         wght = float(argv[i + 1])
         del argv[i : i + 2]
-    args = [a for a in argv if a != "--plain-zero"]
+    args = [a for a in argv if a not in ("--plain-zero", "--snap")]
     ttf, size, out = args[0], int(args[1]), Path(args[2])
     glyphs = args[3] if len(args) > 3 else "0123456789%-hmd "
     if "--plain-zero" in argv:
@@ -83,6 +123,10 @@ def main() -> None:
         x0, y0, x1, y1 = font.getbbox(ch, anchor="ls") if ch != " " else (0, 0, 0, 0)
         boxes[ch] = (x0, y0, x1, y1)
 
+    snap = snapped(ttf, size, glyphs, wght) if "--snap" in argv else None
+    if snap:
+        boxes = {ch: (x0, y0, x0 + a.shape[1], y0 + a.shape[0]) for ch, (a, x0, y0) in snap.items()}
+
     # Susun satu baris atlas.
     width = sum(max(1, b[2] - b[0]) + pad * 2 for b in boxes.values())
     height = ascent + descent + pad * 2
@@ -97,7 +141,10 @@ def main() -> None:
         x0, y0, x1, y1 = boxes[ch]
         w, h = max(0, x1 - x0), max(0, y1 - y0)
         gx, gy = x + pad, pad
-        if w and h:
+        if snap and w and h:
+            cov = Image.fromarray((snap[ch][0] * 255).round().astype("uint8"))
+            atlas.paste(Image.merge("RGBA", (cov, cov, cov, cov)), (gx, gy))
+        elif w and h:
             draw.text((gx - x0, gy - y0), ch, font=font, anchor="ls", fill=(255, 255, 255, 255))
         lines.append(
             f"char id={ord(ch)} x={gx} y={gy} width={w} height={h} "
@@ -122,7 +169,7 @@ def main() -> None:
         f"chars count={len(glyphs)}",
         *lines,
     ]
-    out.with_suffix(".fnt").write_text("\n".join(fnt) + "\n", encoding="utf-8")
+    out.with_suffix(".fnt").write_text("\n".join(fnt) + "\n", encoding="utf-8", newline="\n")
     print(f"{out.with_suffix('.fnt')} + {png.name}: {len(glyphs)} glyph, atlas {width}x{height}")
 
 

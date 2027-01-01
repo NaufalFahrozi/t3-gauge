@@ -1,6 +1,6 @@
 """Buat aset watch face T3 Gauge (Caliber di caliber/, Halo di halo/): bitmap font (subset) + logo monokrom.
 
-    python caliber/tools/make-assets.py [--target caliber|halo|all] [--jbm <folder berisi JetBrainsMono-*.ttf>]
+    python caliber/tools/make-assets.py [--target caliber|halo|all] [--fonts-only] [--jbm <folder berisi JetBrainsMono-*.ttf>]
                                         [--rc <RobotoCondensed[wght].ttf>] [--logos <folder berisi claude.png, gemini.png>]
 
 Angka: JetBrains Mono (nol polos). Teks kecil (hari/tanggal, BPM/PWR/LOW/AGO): Roboto Condensed Medium
@@ -225,17 +225,19 @@ def hairline_icon(dst: Path, size: int = 54) -> None:
 def make_face(src: Path, rc_arg: str | None) -> None:
     for name, weight, size, glyphs in SPECS:
         ttf = src / f"JetBrainsMono-{weight}.ttf"
-        subprocess.run([sys.executable, str(MAKE_FONT), str(ttf), str(size), str(FONTS / name), glyphs, "--plain-zero"], check=True)
+        subprocess.run([sys.executable, str(MAKE_FONT), str(ttf), str(size), str(FONTS / name), glyphs, "--plain-zero", "--snap"], check=True)
     ofl = src / "OFL.txt"
     if ofl.exists():
         (FONTS / "OFL.txt").write_bytes(ofl.read_bytes())
     rc, rc_ofl = rc_files(rc_arg)
     for name, size, glyphs in RC_SPECS:
-        subprocess.run([sys.executable, str(MAKE_FONT), str(rc), str(size), str(FONTS / name), glyphs, "--wght", str(RC_WGHT)], check=True)
+        subprocess.run([sys.executable, str(MAKE_FONT), str(rc), str(size), str(FONTS / name), glyphs, "--wght", str(RC_WGHT), "--snap"], check=True)
     for name, px in TRACKING["caliber"].items():
         track(FONTS / f"{name}.fnt", px)
     if rc_ofl:
         (FONTS / "OFL-RobotoCondensed.txt").write_bytes(rc_ofl.read_bytes())
+    if "--fonts-only" in sys.argv:
+        return
     DRAW.mkdir(parents=True, exist_ok=True)
     # Bintang Gemini lebih tipis -> +20%; Codex/Other langsung dari sumber hi-res + BOX supaya
     # ruang tengah Codex tetap bersih & kecerahan optik keempat ikon seimbang (review 3 juri v0.7.0).
@@ -256,12 +258,14 @@ def make_hairline(src: Path, logos: str | None) -> None:
     draw.mkdir(parents=True, exist_ok=True)
     for name, weight, size, glyphs in HL_SPECS:
         ttf = src / f"JetBrainsMono-{weight}.ttf"
-        subprocess.run([sys.executable, str(MAKE_FONT), str(ttf), str(size), str(fonts / name), glyphs, "--plain-zero"], check=True)
+        subprocess.run([sys.executable, str(MAKE_FONT), str(ttf), str(size), str(fonts / name), glyphs, "--plain-zero", "--snap"], check=True)
     for name, px in TRACKING["halo"].items():
         track(fonts / f"{name}.fnt", px)
     ofl = src / "OFL.txt"
     if ofl.exists():
         (fonts / "OFL.txt").write_bytes(ofl.read_bytes())
+    if "--fonts-only" in sys.argv:
+        return
     # Logo 14 px = tinggi digit angka kuota 18 px (13 px); dari logo resmi resolusi tinggi dengan filter area
     # (sumber 48 px + Lanczos bergerigi di 16 px). Kecerahan optik 4 keluarga diseimbangkan (review 3 juri).
     for prov, lvl, dlvl, sharp in (

@@ -30,8 +30,6 @@ class T3FaceView extends WatchUi.WatchFace {
     const LV = [0x2EA066, 0xE5A23D, 0xE5484D];   // level ok / warn / crit
     const DIM = [0x1D6642, 0x8C6120, 0xA83236];  // level redup (basi / perkiraan)
     const DA = [0x1F6B45, 0x7F5A22, 0x7E2A2D];   // busur always-on
-    const ECG = [0x502C22, 0x8A4A38, 0xD97757, 0xF2C4B4];      // gelombang jantung: ekor, tengah, kepala, titik
-    const ECG_DIM = [0x321A15, 0x522C22, 0x7A4232, 0x9E7668];  // saat jarum menit melintas
 
     var _data as FaceData;
     var _log as FaceLog;
@@ -105,6 +103,17 @@ class T3FaceView extends WatchUi.WatchFace {
         _fBatt = WatchUi.loadResource(Rez.Fonts.Batt) as WatchUi.FontResource;
         _fAod = WatchUi.loadResource(Rez.Fonts.Aod) as WatchUi.FontResource;
         _fAodHr = WatchUi.loadResource(Rez.Fonts.AodHr) as WatchUi.FontResource;
+    }
+
+    //! Gambar jadi dari caliber/tools/make-dial.py, dimuat saat pertama dipakai.
+    enum { SUB_BASE, SUB_NONE, SUB_SPENT, ECG }
+    var _pic as Array<WatchUi.BitmapResource?> = new [9] as Array<WatchUi.BitmapResource?>;
+    function pic(i as Number) as WatchUi.BitmapResource {
+        if (_pic[i] == null) {
+            _pic[i] = WatchUi.loadResource([Rez.Drawables.Sub, Rez.Drawables.SubNone, Rez.Drawables.SubSpent, Rez.Drawables.Ecg1, Rez.Drawables.Ecg2,
+                Rez.Drawables.Ecg3, Rez.Drawables.Ecg1Dim, Rez.Drawables.Ecg2Dim, Rez.Drawables.Ecg3Dim][i]) as WatchUi.BitmapResource;
+        }
+        return _pic[i] as WatchUi.BitmapResource;
     }
 
     //! Logo dimuat saat pertama dipakai: biasanya cuma dua keluarga provider yang tampil.
@@ -353,17 +362,15 @@ class T3FaceView extends WatchUi.WatchFace {
         _dirty = false;
     }
 
-    //! Hapus satu bagian. Keempatnya nggak bersinggungan satu sama lain maupun dengan tick.
+    //! Hapus satu bagian (subdial menghapus dirinya sendiri). Keempatnya nggak bersinggungan satu sama lain maupun dengan tick.
     function wipe(dc as Graphics.Dc, i as Number) as Void {
         if (dc has :setAntiAlias) {
             dc.setAntiAlias(true);
         }
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
-        if (i >= SUB) {
-            dc.fillCircle(SX[i - SUB], C, 63);
-        } else if (i == TOP) {
+        if (i == TOP) {
             dc.fillRectangle(C - 80, 48, 160, 76);
-        } else {
+        } else if (i == BOT) {
             dc.fillRectangle(C - 50, 275, 100, 60);
         }
     }
@@ -380,26 +387,10 @@ class T3FaceView extends WatchUi.WatchFace {
         }
     }
 
+    //! Tick, angka jam, dan cincin tepi: satu gambar yang dirender di ukuran aslinya (caliber/tools/make-dial.py), cuma
+    //! dimuat sebentar untuk mengisi buffer.
     function drawDial(dc as Graphics.Dc) as Void {
-        dc.setPenWidth(1);
-        dc.setColor(0x222222, Graphics.COLOR_TRANSPARENT);
-        dc.drawCircle(C, C, 193);
-        dc.setColor(0x686868, Graphics.COLOR_TRANSPARENT);
-        for (var i = 0; i < 60; i++) {
-            if (i % 5 != 0) {
-                line(dc, C, C, i * 6, 184, 190);
-            }
-        }
-        dc.setColor(0xD8D8D4, Graphics.COLOR_TRANSPARENT);
-        for (var hh = 1; hh < 12; hh++) {
-            if (hh != 3 && hh != 9) {
-                dc.fillPolygon(Ink.rect(C, C, hh * 30, hh == 6 ? 172 : 166, 183, 1.75));
-            }
-        }
-        dc.fillPolygon(Ink.rect(C, C, -2.2, 160, 183, 1.5));
-        dc.fillPolygon(Ink.rect(C, C, 2.2, 160, 183, 1.5));
-        dc.setColor(TC, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(C, C - 188, 2);
+        dc.drawBitmap(0, 0, WatchUi.loadResource(Rez.Drawables.Dial) as WatchUi.BitmapResource);
     }
 
     //! Subdial kuota 5 jam. v = sisa 0..100 atau -1 (nggak ada data), week = sisa mingguan,
@@ -413,35 +404,10 @@ class T3FaceView extends WatchUi.WatchFace {
         var lv = none ? 0 : Dial.level(v);
         var dim = stale || est;
 
-        dc.setColor(0x0B0C0E, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(cx, cy, r);
-        dc.setPenWidth(2);
-        dc.setColor(0x282B30, Graphics.COLOR_TRANSPARENT);
-        dc.drawCircle(cx, cy, r);
-        dc.setPenWidth(1);
-        dc.setColor(0x15171A, Graphics.COLOR_TRANSPARENT);
-        for (var k = 0; k < 4; k++) {
-            dc.drawCircle(cx, cy, 14 + k * 7);
-        }
-
-        arc(dc, cx, cy, r - 5, 0, 100, (!none && v <= 0) ? 0x3A1214 : 0x202226, 3);
-        if (!none) {
-            arc(dc, cx, cy, r - 5, 0, 10, v <= 0 ? 0x3A1214 : 0x4A1719, 3);
-            if (v > 0) {
-                arc(dc, cx, cy, r - 5, 0, v, dim ? DIM[lv] : LV[lv], 3);
-            }
-        }
-        dc.setPenWidth(1);
-        for (var i = 0; i <= 10; i++) {
-            var big = i % 5 == 0;
-            var a = Geo.subAngle(i * 10);
-            dc.setColor((i == 1 && !none) ? 0x6E2427 : (big ? 0x808080 : 0x4A4A4A), Graphics.COLOR_TRANSPARENT);
-            if (big) {
-                // Poligon 1,6 px (mockup) lebih tipis daripada drawLine 2 px.
-                dc.fillPolygon(Ink.rect(cx, cy, a, r - 17, r - 9, 0.8));
-            } else {
-                line(dc, cx, cy, a, r - 13, r - 9);
-            }
+        // Piringan, skala, dan jalur busur sudah jadi satu gambar; kotaknya sekaligus menghapus isi lama.
+        dc.drawBitmap(cx - 63, cy - 63, pic(none ? SUB_NONE : (v <= 0 ? SUB_SPENT : SUB_BASE)));
+        if (v > 0) {
+            arc(dc, cx, cy, r - 5, 0, v, dim ? DIM[lv] : LV[lv], 3);
         }
 
         // Angka pindah ke atas hub (dan logo/tag ke bawah) kalau jarum jam/menit menimpa kotak angka.
@@ -470,9 +436,9 @@ class T3FaceView extends WatchUi.WatchFace {
             dc.fillPolygon(needle(cx, cy, Geo.subAngle(v), r - 16, 9, 2.2));
         }
         dc.setColor(HC, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(cx, cy, 3);
+        dc.fillCircle(cx, cy, 4);
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(cx, cy, 1);
+        dc.fillCircle(cx, cy, 2);
 
         var txt = none ? "--" : v.format("%d");
         var font = txt.length() >= 3 ? _fQuota3 : _fQuota;
@@ -508,29 +474,15 @@ class T3FaceView extends WatchUi.WatchFace {
         Ink.textB(dc, x, 96, _fHr, hv, Graphics.TEXT_JUSTIFY_LEFT);
         Trk.trackedAt(dc, x + w1 + 5, 96, _fLbl, "BPM", 0x8E8A86, 1.6);
 
-        var x0 = C - 36;
-        var y = 114;
         if (none) {
             dc.setPenWidth(1);
             dc.setColor(0x343840, Graphics.COLOR_TRANSPARENT);
-            dc.drawLine(x0, y, x0 + 72, y);
+            dc.drawLine(C - 36, 114, C + 36, 114);
             dc.setColor(0x4E535C, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(x0 + 72, y, 1.5);
+            dc.fillCircle(C + 36, 114, 1.5);
             return;
         }
-        var e1 = Ecg.STYLE == 1;
-        var p = Ecg.points(x0, 72, y, 10, e1 ? 1 : Ecg.beats(hr as Number));
-        // Warna [ekor, tengah, kepala, titik]; redup = tabel lineDim mockup (ekor diskalakan ikut #502C22).
-        var col = dim ? ECG_DIM : ECG;
-        for (var i = 2; i < p.size(); i += 2) {
-            var f = ((p[i] + p[i - 2]) / 2 - x0) / 72.0;
-            var k = (e1 || f >= 0.72) ? 2 : (f < 0.35 ? 0 : 1);
-            dc.setPenWidth(k == 2 ? 2 : 1);
-            dc.setColor(col[k], Graphics.COLOR_TRANSPARENT);
-            dc.drawLine(p[i - 2], p[i - 1], p[i], p[i + 1]);
-        }
-        dc.setColor(col[3], Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(x0 + 72, y, 2.2);
+        dc.drawBitmap(C - 38, 99, pic(ECG + Ecg.beats(hr as Number) - 1 + (dim ? 3 : 0)));
     }
 
     //! Blok bawah: 10 bar baterai, angka, label PWR / LOW / umur data kuota.
@@ -539,14 +491,12 @@ class T3FaceView extends WatchUi.WatchFace {
         var bc = FaceText.battColor(v);
         var lit = (v + 5) / 10;
         lit = lit > 10 ? 10 : (lit < 1 && v > 0 ? 1 : lit);
-        var x0 = C - 36.0;
+        // Bar 4 px, celah 4 px, semuanya pas di piksel.
         for (var i = 0; i < 10; i++) {
             var lead = i == lit - 1;
-            var hh = lead ? 10.0 : 7.0;
             var c = lead ? (bc >= 0 ? bc : 0xC8CCD2) : (i < lit ? (bc >= 0 ? bc : 0x7C8188) : 0x2E323A);
             dc.setColor(dim ? Trk.fade(c, 45) : c, Graphics.COLOR_TRANSPARENT);
-            var bx = x0 + i * 7.6;
-            dc.fillPolygon([[bx, 282 - hh / 2], [bx + 3.6, 282 - hh / 2], [bx + 3.6, 282 + hh / 2], [bx, 282 + hh / 2]]);
+            dc.fillRectangle(C - 38 + i * 8, lead ? 276 : 278, 4, lead ? 11 : 7);
         }
         dc.setColor(bc >= 0 ? bc : 0xB4B8BE, Graphics.COLOR_TRANSPARENT);
         Ink.textB(dc, C, 311, _fBatt, v.format("%d"), Graphics.TEXT_JUSTIFY_CENTER);

@@ -92,10 +92,14 @@ def main() -> None:
         cs.user32.ShowWindow(hwnd, cs.SW_MAXIMIZE)
         time.sleep(1.5)
         for kind in kinds:
-            run = subprocess.Popen(["cmd.exe", "/d", "/c", str(sdk / "bin" / "monkeydo.bat"), str(prgs[kind]), "fr165"],
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             lines: queue.Queue = queue.Queue()
-            threading.Thread(target=lambda r=run: [lines.put(x) for x in r.stdout], daemon=True).start()
+
+            def start() -> None:
+                run = subprocess.Popen(["cmd.exe", "/d", "/c", str(sdk / "bin" / "monkeydo.bat"), str(prgs[kind]), "fr165"],
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                threading.Thread(target=lambda: [lines.put(x) for x in run.stdout], daemon=True).start()
+
+            start()
             got: dict[int, Image.Image] = {}
             end = time.time() + 12 + 1.5 * len(states)
             while len(got) < len(states) and time.time() < end:
@@ -104,8 +108,12 @@ def main() -> None:
                 except queue.Empty:
                     continue
                 m = re.match(r"STATE (\d+) (\d+)", line)
+                if "Exception in thread" in line:
+                    start()  # output of another app's background event breaks monkeydo; the face keeps running
+                    end += 10
+                    continue
                 if not m:
-                    if line.strip():
+                    if line.strip() and not line.strip().startswith("at "):
                         print("  sim:", line.strip())
                     continue
                 i = int(m[1])

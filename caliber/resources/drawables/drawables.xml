@@ -9,4 +9,15 @@
     <bitmap id="LogoGeminiDim" filename="logo_gemini_dim.png" automaticPalette="false" dithering="none" />
     <bitmap id="LogoCodexDim" filename="logo_codex_dim.png" automaticPalette="false" dithering="none" />
     <bitmap id="LogoOtherDim" filename="logo_other_dim.png" automaticPalette="false" dithering="none" />
+    <!-- Bagian diam dial dan gelombang jantung, dirender di ukuran aslinya oleh caliber/tools/make-dial.py. -->
+    <bitmap id="Dial" filename="dial.png" automaticPalette="false" dithering="none" />
+    <bitmap id="Sub" filename="sub.png" automaticPalette="false" dithering="none" />
+    <bitmap id="SubNone" filename="sub_none.png" automaticPalette="false" dithering="none" />
+    <bitmap id="SubSpent" filename="sub_spent.png" automaticPalette="false" dithering="none" />
+    <bitmap id="Ecg1" filename="ecg1.png" automaticPalette="false" dithering="none" />
+    <bitmap id="Ecg1Dim" filename="ecg1_dim.png" automaticPalette="false" dithering="none" />
+    <bitmap id="Ecg2" filename="ecg2.png" automaticPalette="false" dithering="none" />
+    <bitmap id="Ecg2Dim" filename="ecg2_dim.png" automaticPalette="false" dithering="none" />
+    <bitmap id="Ecg3" filename="ecg3.png" automaticPalette="false" dithering="none" />
+    <bitmap id="Ecg3Dim" filename="ecg3_dim.png" automaticPalette="false" dithering="none" />
 </drawables>

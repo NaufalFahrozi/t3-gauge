@@ -38,6 +38,13 @@ class HairView extends WatchUi.WatchFace {
     var _data as FaceData;
     var _log as FaceLog;
     var _awake as Boolean = true;
+    var _buf as Graphics.BufferedBitmap?;
+    // Isi yang sedang ada di _buf.
+    var _min as Number = -1;
+    var _pay as String?;
+    var _hr as Number?;
+    var _batt as Number = -1;
+    var _age as Number = 0;          // umur data tertua yang tampil basi (detik)
     var _unsure as Boolean = false;  // tampil saat layar belum menyala penuh; dicek lagi tiap gambar
 
     var _fClock as WatchUi.FontResource;
@@ -137,12 +144,6 @@ class HairView extends WatchUi.WatchFace {
             _unsure = false;
             _log.wake();
         }
-        if (dc has :setAntiAlias) {
-            dc.setAntiAlias(true);
-        }
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
-        dc.clear();
-
         var clock = System.getClockTime();
         var h = clock.hour;
         var m = clock.min;
@@ -150,26 +151,80 @@ class HairView extends WatchUi.WatchFace {
             h = Sample.CLOCK / 100;
             m = Sample.CLOCK % 100;
         }
+        if (!_awake && System.getDeviceSettings().requiresBurnInProtection) {
+            clear(dc);
+            drawFace(dc, h, m, true);
+            _log.aod(System.getTimer() - began);
+            return;
+        }
+        var buf = buffer();
+        if (buf == null) {
+            clear(dc);
+            drawFace(dc, h, m, false);
+        } else {
+            refresh(buf, h, m);
+            dc.drawBitmap(0, 0, buf);
+        }
+        _log.frame(System.getTimer() - began, _age);
+    }
 
+    //! Buffer seukuran layar di graphics pool (bukan heap app), atau null kalau penuh.
+    function buffer() as Graphics.BufferedBitmap? {
+        if (_buf == null) {
+            try {
+                _buf = Graphics.createBufferedBitmap({:width => 2 * C, :height => 2 * C}).get() as Graphics.BufferedBitmap?;
+                _min = -1;
+            } catch (e) {
+            }
+        }
+        return _buf;
+    }
+
+    //! Sistem meminta gambar tiap detik, padahal isinya cuma berubah saat menit, kuota, atau HR/baterai berganti.
+    function refresh(buf as Graphics.BufferedBitmap, h as Number, m as Number) as Void {
+        var pay = _data.rawPayload();
+        var vit = _data.vitals();
+        if (h * 60 + m != _min || !(pay == null ? _pay == null : pay.equals(_pay))) {
+            _min = h * 60 + m;
+            _pay = pay;
+            var dc = buf.getDc();
+            clear(dc);
+            drawFace(dc, h, m, false);
+        } else if (vit[0] != _hr || vit[1] != _batt) {
+            var dc = buf.getDc();
+            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+            dc.fillRectangle(C - 90, Y_VITAL - 17, 180, 22);
+            drawVitals(dc, C, Y_VITAL, vit[0], vit[1], false);
+        }
+        _hr = vit[0];
+        _batt = vit[1];
+    }
+
+    function clear(dc as Graphics.Dc) as Void {
+        if (dc has :setAntiAlias) {
+            dc.setAntiAlias(true);
+        }
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        dc.clear();
+    }
+
+    function drawFace(dc as Graphics.Dc, h as Number, m as Number, aod as Boolean) as Void {
         var nowM = Time.now();
-        var now = nowM.value();
         var info = Gregorian.info(nowM, Time.FORMAT_SHORT);
         var date = [FaceText.dow(info.day_of_week as Number), (info.day as Number).format("%d"), FaceText.mon(info.month as Number)];
 
         // Kuota per slot (Dial.quota): [sisa 5h, perkiraan, sisa 7d, basi] x slot 0, slot 1 + umur
         // provider basi paling tua (detik, 0 = semua segar).
-        var q = _data.quota(now);
+        var q = _data.quota(nowM.value());
         var fam = _data.families();
         var tg = _data.tags();
         var same = fam[0] == fam[1];
         var vit = _data.vitals();
-
-        if (!_awake && System.getDeviceSettings().requiresBurnInProtection) {
+        if (aod) {
             drawAod(dc, h, m, q, fam, tg, same, date, vit[0], vit[1]);
-            _log.aod(System.getTimer() - began);
             return;
         }
-
+        _age = q[8];
         for (var i = 0; i < 2; i++) {
             var o = i * Dial.N;
             drawArc(dc, i, q[o], q[o + 1] == 1, q[o + 3] == 1);
@@ -181,7 +236,6 @@ class HairView extends WatchUi.WatchFace {
             drawQuota(dc, C, Y_QUOTA, i, q[o], q[o + 1] == 1, q[o + 2], q[o + 3] == 1, false, fam[i], tg[i], same);
         }
         drawVitals(dc, C, Y_VITAL, vit[0], vit[1], false);
-        _log.frame(System.getTimer() - began, q[8]);
     }
 
     //! Busur bezel satu provider: jalur 0..100%, tick 0/50/100 di sebelah dalam, isi 0..v warna level
