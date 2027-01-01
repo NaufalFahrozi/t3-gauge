@@ -62,7 +62,7 @@ A calm, horological bi-compax chronograph built so you can check your AI runway 
 - **Multi-provider &amp; 4-char same-family registers:** supports 4 monochrome icon families (**Claude**, **Gemini**, **Codex/OpenAI**, and a neutral hexagon fallback). When your Left &amp; Right slots are different families, the subdials stay logo-only with zero text; when both slots share a family (e.g., two Antigravity accounts), the duplicate icon is replaced inside each subdial by its uppercase **4-character provider nickname** in Roboto Condensed Medium (`13 px`), following the exact same hand-collision swap and Always-On rules.
 - **Color discipline:** red is reserved exclusively for critical AI quota (`≤ 10%` left or the weekly critical dot). High heart rate shifts to warm terracotta (`≥ 145 BPM`) and low battery shifts to amber (`≤ 20%`) / orange `LOW` (`≤ 10%`).
 - **Super-smooth sweeping second hand:** redrawn 20 times a second while the screen is awake (about 1 px per step at the tip), with a bright head and an 8-second light trail around the edge. The minute hand creeps along with it, and the always-on screen stays still to save power.
-- **Sweeping EKG trace:** scales cleanly with heart rate—`1` beat resting (`< 75`), `2` beats active (`75–124`), `3` beats intense (`≥ 125`), and a flat grey line when off-wrist.
+- **Sweeping EKG trace:** scales cleanly with heart rate—`1` beat resting (`< 75`), `2` beats active (`75–124`), `3` beats intense (`≥ 125`), and a flat grey line when off-wrist. On wake, a bright dot traces the waveform once at your live BPM before settling.
 - **Zero-obstruction legibility:** rhodium block hands carry a `3 px` black halo, bars and EKG dim automatically when the minute hand sweeps across them, and subdial numerals flip above the pinion whenever a hand crosses the bottom of a subdial.
 - **Weekly critical dot:** when a provider's 7-day quota drops to `≤ 10%` left, a small red dot appears on that subdial's vertical axis, right under the needle pivot and above the number, so it sits symmetrically on the dial.
 - **Per-provider stale data:** freshness is judged for each slot separately (`> 30m` since T3 last checked that provider). If only one slot is stale, only its subdial dims (in Always-On too) and the footer label (`46M AGO`) shows the age of the oldest stale provider.
@@ -151,9 +151,9 @@ Every percentage across the watch face, glance, app, and notifications shows wha
   <img src="docs/media/dial-anatomy-light.svg" width="980" alt="Anatomy of the concentric ring dial on Garmin Forerunner 165: outer ring is the 5-hour quota left, inner ring is the weekly quota left">
 </picture>
 
-- **Glance:** logo (or 4-character tag if both slots share a family), 5-hour bar (`8 px`), weekly bar (`6 px`), and permanent percent left (`58%`) for your two chosen slots. At `≤ 30%` left, it focuses on the lowest window with its compact reset countdown (`7% ↻1h`, `28% ↻3d`); past-reset windows show dimmed `~100%`, and stale data adds a dimmed clock icon.
-- **Dynamic detail pages (`1..N`):** swipe through every active provider discovered from T3 Code—`5-hour` and `Weekly` bars with percent left and 24-hour local reset times (`Resets 18:41 · in 1h19m`), Claude reset credits with expiry, and `Claude & GPT in Antigravity` once used.
-- **On-watch slot picker:** hold <kbd>UP</kbd> → **Left slot** / **Right slot** to assign any discovered account (with automatic swap if you pick the other slot's provider); immediately republishes the private complication so the glance, overview page, Caliber, and Halo stay in lockstep.
+- **Glance:** logo (or 4-character tag if both slots share a family), the controlling window + percent left + compact reset countdown (`5h 58% ↻2h`, `7d 0% ↻2d`), and two full-width progress bars (`146 px`, 5-hour on top, weekly below) for your two chosen slots; past-reset windows show dimmed `~100%`, and stale data dims the row with an amber clock icon.
+- **Dynamic detail pages (`1..N`):** swipe through every active provider discovered from T3 Code—`5h left` and `7d left` bars with large percentages, a dedicated reset row showing local 24-hour reset time on the left (`18:41` / `Thu 07:44`) and countdown on the right (`in 1h19m`), Claude reset credits with expiry, and `Claude/GPT` quota in Antigravity once used.
+- **On-watch slot picker &amp; settings backup:** hold <kbd>UP</kbd> → **Left slot** / **Right slot** to assign any discovered account (with automatic swap if you pick the other slot's provider); immediately republishes the private complication so the glance, overview page, Caliber, and Halo stay in lockstep. All on-watch settings (`Alerts`, `Alert at`, `Left`/`Right` slots) are automatically backed up to the endpoint and restored after a reinstall.
 - **Stale footer:** after 30 minutes without a fresh check, rings dim and the footer distinguishes `Laptop off` (no push in `> 15m`) from `T3 closed` (pusher active, T3 Code not checking).
 - **Weekly limits:** once the weekly quota is spent, `7d 0% left` and its reset time take over the overview, glance and watch faces, and you get one notification when it runs out and one when it resets.
 - **Sync &amp; alerts:** fetches on open (`≥ 10s` cooldown), on `START`, on glance show (`60s` cooldown), and via a 5-minute background job. Optional alerts monitor all active providers with per-provider `:dismissPrevious` bitmasking, 20 native `56×56` RGBA notification icons (Claude, Gemini, Codex, Other), and a <kbd>START</kbd> → **Open** action that deep-links straight to the matching provider page.
@@ -189,18 +189,19 @@ Every percentage across the watch face, glance, app, and notifications shows wha
 
 ## Engineering
 
-Measured on a real **Garmin Forerunner 165** (`fw 29.52`, Connect IQ `5.2.0`, running `v1.0.0`) and in the Connect IQ `9.2.0` simulator:
+Measured on a real **Garmin Forerunner 165** (`fw 29.52`, Connect IQ `5.2.0`, running `v1.0.0`/`v1.0.1`) and in the Connect IQ `9.2.0` simulator (`v1.1.0`):
 
 | Metric | Value | Notes |
 |---|---|---|
-| **App background peak RAM** | `31.1 KB / 60 KB` | Real FR165 `v1.0.0` with multi-provider slots, v3 complication &amp; 20 notif icons |
-| **App glance / full peak RAM** | `36.5 KB / 60 KB` · `60.5 KB / 764 KB` | Real FR165 `v1.0.0` (`0` crashes, lazy-loaded glance logos) |
-| **Caliber / Halo peak RAM** | `~25 KB / 124 KB` | Simulator peak; includes JetBrains Mono &amp; Roboto Condensed bitmap subsets |
+| **App background peak RAM** | `31.1 KB / 60 KB` | Real FR165 with multi-provider slots, v3 complication &amp; 20 notif icons |
+| **App glance / full peak RAM** | `36.5 KB / 60 KB` · `60.5 KB / 764 KB` | Real FR165 (`0` crashes, lazy-loaded glance logos) |
+| **Caliber / Halo peak RAM** | `44.5 KB` · `29 KB / 128 KB` | Simulator peak (`v1.1.0`); includes 8× pre-rendered dial layers &amp; snapped bitmap fonts |
+| **Watch face draw time** | `0.8 ms` Caliber · `0.1 ms` Halo | Simulator ordinary frame (`v1.1.0`, partial redraw; wake peak `4.7 ms` / `3.1 ms`) |
 | **Always-On lit pixels** | `~2–3.5%` Caliber · `~4%` Halo | Simulator; well under Garmin's ~10% AMOLED burn-in cap, with minute shift |
 | **Watch face extra fetches** | `0` | Reads app's private v3 complication (`shared/Quota.mc`) |
 | **Snapshot payload** | `~450 B` PUT (3 providers) | Single Redis key (`≤ 2 KB`); piggybacked diagnostics header `≤ 240 B` |
 | **Monthly cloud usage** | `~56K / 500K` Redis cmds | Free tier on Vercel + Upstash ([math](docs/kuota-layanan.md)) |
-| **Automated tests** | `241` tests passing | `96` Node + `59` endpoint + `86` Connect IQ Run No Evil (`22` app + `33` Caliber + `31` Halo) |
+| **Automated tests** | `254` tests passing | `107` Node + `68` endpoint + `79` Connect IQ Run No Evil (`22` app + `30` Caliber + `27` Halo) |
 
 ---
 
@@ -277,7 +278,7 @@ Set only `CIQ_DEV_KEY` in `watch/.env` (leave `SNAPSHOT_URL` empty):
 
 - **On watch:** hold <kbd>UP</kbd> → **Diagnostics** for request counts, last/max latency, last error, peak RAM per process, alerts sent, last alert, UI usage counters, 16 recent events, and reset stats.
 - **End-to-end health (laptop):** `node pusher/health.mjs` (`--json`, `--local-only`, `--hours 24`, `--history [hours]`) combines local pusher JSONL stats (`pusher/out/events.jsonl`), snapshot history (`pusher/out/history.jsonl`), remote watch telemetry (`GET /api/diag` via `PUSH_SECRET`), and pulled USB logs. It also prints the watch's **battery drain in %/day** (24 h and 7 d windows, charging periods left out), computed from hourly battery samples the endpoint keeps for 14 days (`watch.batteryHistory.drain`).
-- **Watch USB logs (Windows MTP):** `node watch/logs.mjs` pulls and summarizes `CIQ_LOG.YAML`/`.BAK`, `ERR_LOG.txt`, `T3Gauge.TXT`, and `.PRF` into `watch/out/logs/`. Run `--enable` / `--disable` to toggle on-device `System.println` logging, or build with `node watch/build.mjs --profile` (`monkeyc -k`) for hardware profiling.
+- **Watch USB logs &amp; per-face telemetry (Windows MTP):** `node watch/logs.mjs` pulls and summarizes `CIQ_LOG.YAML`/`.BAK`, `ERR_LOG.txt`, app logs (`T3Gauge.TXT`), watch face logs (`T3GaugeCaliber.TXT` / `T3GaugeHalo.TXT` + `.BAK`), and `.PRF` into `watch/out/logs/`. Run `--enable` / `--disable` to toggle on-device `System.println` logging, `node watch/face-report.mjs` to combine watch face telemetry with server battery history, or build with `node watch/build.mjs --profile` (`monkeyc -k`) for hardware profiling.
 
 </details>
 

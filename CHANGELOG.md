@@ -2,24 +2,28 @@
 
 All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.0] - 2027-01-02
 
-Watch build `1.1.0`. The watch faces keep the v1.0.1 layout.
+Sharper, much lighter watch faces keeping the `v1.0.1` layout, a wake-up heart-wave pulse on Caliber, clearer glance and detail pages, automatic settings backup/restore across reinstalls, and per-face telemetry for both Caliber and Halo.
 
 ### Watch faces
-- **Sharper:** the Caliber dial, subdials and heart wave are drawn at 8x and scaled down, battery bars are even, small letters sit on whole pixels, and diagonal hands have smoother edges. Halo gets the same letter treatment.
-- **Lighter to draw:** only the part that changed is redrawn. In the simulator the slowest Caliber frame after a wake takes about a third of the time, and an ordinary Halo frame a fraction of it.
-- The second hand no longer wipes out the minute hand for a moment when it passes over it.
+- **Sharper, same layout:** the Caliber dial, subdials, and heart-rate wave are pre-rendered at 8× and downscaled (`caliber/tools/make-dial.py`), all 10 battery bars are an even 4 px, small bitmap fonts snap letter stems to whole pixels on both Caliber and Halo (`watch/tools/make-font.py`), and Caliber's diagonal hands have smoother half-pixel edges.
+- **Caliber wake heart-wave pulse:** when the screen wakes, a bright dot traces the EKG waveform once from left to right at your live BPM (about 1 s), then settles into the steady trace.
+- **Much lighter to draw:** both Caliber and Halo use an off-screen buffer and only redraw parts that changed, load only active provider logos, and Caliber computes hand polygons once per second instead of 20 times per second. Simulator benchmarks vs `v1.0.1`: Caliber slowest wake frame `13.4 → 4.7 ms`, ordinary frame `0.9 → 0.8 ms`, always-on `5.4 → 1.6 ms`; Halo ordinary frame `4.2 → 0.1 ms`, slowest wake frame `8.0 → 3.1 ms`.
+- **Fixed:** Caliber's second hand no longer clips the hour/minute hands when sweeping over them; both faces dim properly again after returning from a glance.
 
-Earlier watch build `1.0.1` (diagnostics only).
+### Watch app & glance
+- **Clearer glance:** each row now shows the controlling window, percent left, and reset countdown (`5h 58% ↻2h`) above two full-width (`146 px`) progress bars, with an amber clock icon when stale.
+- **Clearer detail pages:** `"5h left"` / `"7d left"` paired with larger percentages, a dedicated reset row with local 24-hour reset time on the left and countdown on the right, an amber stale-age footer matching the watch faces, and page dots hidden when only one provider is active.
+- **Settings backup & restore (`Cfg.mc` + endpoint):** on-watch `Alerts`, `Alert at`, and `Left`/`Right` slot picks are backed up in Upstash Redis when changed and restored automatically after a clean reinstall; default values never overwrite an existing backup.
+
+### Pusher
+- Credit-only providers without quota windows are skipped so they never mask stale data or take up a slot.
+- Fixed the Claude CLI fallback taking 29–44 s (and timing out) when Task Scheduler starts the pusher in a hidden console: it now runs slightly above normal priority and finishes in 7–10 s.
 
 ### Diagnostics
-- The watch now reports its screen mode (awake, always-on, off) with each background fetch, as `dm` in `X-T3G-Diag`. `/api/diag` and `health.mjs` use it to show battery drain separately for always-on and screen-off time, so an always-on screen is no longer mistaken for something the app does.
-- The Caliber log line (`node watch/logs.mjs --enable --caliber`) also shows how often the always-on screen was drawn during the last sleep, how long each draw took, and the battery level.
-- `node watch/logs.mjs` now also pulls the rotated `.BAK` logs of the Caliber watch face; most of its history was left on the watch before.
-
-### Fixed
-- The Claude CLI fallback took 29-44 s, and sometimes timed out, when Task Scheduler started the pusher in a hidden console. Windows slows such processes down; the CLI now runs slightly above normal priority and a full check takes 7-10 s (measured through Task Scheduler).
+- **Unified per-face telemetry (`face-shared/FaceLog.mc`):** both Caliber and Halo write compact 2-hour summaries (`F1` rows) when logging is enabled (`node watch/logs.mjs --enable`), analyzed alongside server battery samples by `node watch/face-report.mjs`. `node watch/logs.mjs` pulls `.TXT` and rotated `.BAK` logs for the app and both faces.
+- **Screen-mode & charging tracking** (introduced in watch build `1.0.1` and expanded in `1.1.0`): `X-T3G-Diag` reports display mode (`dm`: awake, always-on, off) and charging state so `/api/diag` and `health.mjs` separate always-on drain from screen-off drain and exclude charging spans cleanly.
 
 ## [1.0.0] - 2026-12-25
 
