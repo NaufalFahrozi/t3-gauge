@@ -51,6 +51,8 @@ class T3FaceView extends WatchUi.WatchFace {
     var _tick as Number? = null;   // waktu (detik dalam hari) isi dial terakhir dicek; null = harus dicek sekarang
     // Isi terakhir yang sudah diperiksa; selama sama, kuota dan tata letak nggak dihitung ulang tiap detik.
     var _min as Number = -1;
+    var _hands as Array? = null;   // bentuk jarum jam dan menit pada detik _handsAt
+    var _handsAt as Number = -1;
     var _pay as String?;
     var _bat as Number = -1;
     var _age as Number = 0;        // umur data tertua yang sedang tampil basi (detik)
@@ -260,6 +262,7 @@ class T3FaceView extends WatchUi.WatchFace {
             return;
         }
 
+        var tick = (h * 60 + m) * 60 + s;
         var buf = buffer();
         if (buf == null) {
             clear(dc);
@@ -270,7 +273,6 @@ class T3FaceView extends WatchUi.WatchFace {
             }
         } else {
             // Isi dial cuma dicek sekali per detik; frame lain tinggal menyalin buffer.
-            var tick = (h * 60 + m) * 60 + s;
             if (_tick == null || tick != _tick) {
                 _tick = tick;
                 check(h * 60 + m);
@@ -284,7 +286,7 @@ class T3FaceView extends WatchUi.WatchFace {
         if (Look.PULSE) {
             drawPulse(dc);
         }
-        drawHands(dc, _awake ? f : -1.0);
+        drawHands(dc, _awake ? f : -1.0, tick);
         _log.frame(System.getTimer() - began, _age);
         if (_timer == null && buf != null && _awake && began - _t0 < FREE_MS && displayOn()) {
             WatchUi.requestUpdate();
@@ -394,7 +396,7 @@ class T3FaceView extends WatchUi.WatchFace {
     //! Tick, angka jam, dan cincin tepi: satu gambar yang dirender di ukuran aslinya (caliber/tools/make-dial.py), cuma
     //! dimuat sebentar untuk mengisi buffer.
     function drawDial(dc as Graphics.Dc) as Void {
-        dc.drawBitmap(0, 0, WatchUi.loadResource(Look.STEEL ? Rez.Drawables.DialSteel : Rez.Drawables.Dial) as WatchUi.BitmapResource);
+        dc.drawBitmap(0, 0, WatchUi.loadResource(Rez.Drawables.Dial) as WatchUi.BitmapResource);
     }
 
     //! Subdial kuota 5 jam. v = sisa 0..100 atau -1 (nggak ada data), week = sisa mingguan,
@@ -498,8 +500,11 @@ class T3FaceView extends WatchUi.WatchFace {
         }
         var n = Ecg.beats(hr);
         var ms = Sample.CLOCK >= 0 ? 600 * n * Look.PHASE / hr : System.getTimer() - _t0;
+        if (ms < 0 || ms > 5000) {
+            return;
+        }
         var f = ms * hr / (60000.0 * n);
-        if (f < 0 || f >= 1) {
+        if (f >= 1) {
             return;
         }
         var x = (C - 36 + 70 * f).toNumber();
@@ -535,19 +540,20 @@ class T3FaceView extends WatchUi.WatchFace {
 
     //! Jarum blok H3: halo hitam 3 px, ujung menit 10 px terakota. Pangkalnya berhenti di poros
     //! cincin, tanpa buntut. Detik (cuma saat bangun): garis tipis + ekor cahaya di tepi, seperti sapuan monitor EKG.
-    function drawHands(dc as Graphics.Dc, sec as Float) as Void {
+    function drawHands(dc as Graphics.Dc, sec as Float, tick as Number) as Void {
         if (sec >= 0) {
             // Bayangan detik di bawah kedua jarum: di atasnya, jarum menit hilang sekejap tiap kali detik lewat.
             dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
             dc.fillPolygon(Ink.rect(C, C, sec * 6, -26, 182, 2.4));
         }
-        if (Look.STEEL) {
-            steelHand(dc, _hDeg, 95, 4.25, 2.0, false);
-            steelHand(dc, _mDeg, 168, 2.75, 2.25, true);
-        } else {
-            handBar(dc, _hDeg, 95, 3.25, false);
-            handBar(dc, _mDeg, 168, 2.0, true);
+        // Kedua jarum bergeser paling banyak 0,3 px per detik, jadi bentuknya cukup dihitung sekali per detik.
+        if (_hands == null || _handsAt != tick) {
+            _handsAt = tick;
+            _hands = [handShape(_hDeg, 95, 3.25), handShape(_mDeg, 168, 2.0)];
         }
+        var hs = _hands as Array;
+        drawHand(dc, hs[0] as Array, false);
+        drawHand(dc, hs[1] as Array, true);
         if (sec >= 0) {
             dc.setColor(TC, Graphics.COLOR_TRANSPARENT);
             dc.fillPolygon(Ink.rect(C, C, sec * 6, -24, 190, 0.9));
@@ -593,49 +599,28 @@ class T3FaceView extends WatchUi.WatchFace {
         dc.fillCircle(C + 191 * x, C + 191 * y, 2.5);
     }
 
-    function handBar(dc as Graphics.Dc, deg as Float, len as Number, hw as Float, tip as Boolean) as Void {
+    //! Bentuk satu jarum: halo hitam, tepi, badan, ujung. Anti-alias jam mencampur warna tanpa koreksi gamma, jadi tepi putih di
+    //! atas hitam tampak bergerigi; lapisan abu-abu setipis setengah piksel di bawah badannya membuat tangganya rata.
+    function handShape(deg as Float, len as Number, hw as Float) as Array {
+        return [
+            Ink.rect(C, C, deg, 0, len + 3, hw + 3),
+            Ink.rect(C, C, deg, 0, len + 0.3, hw + 0.45),
+            Ink.rect(C, C, deg, 0, len, hw - 0.05),
+            Ink.rect(C, C, deg, len - 10, len, hw)
+        ];
+    }
+
+    function drawHand(dc as Graphics.Dc, p as Array, tip as Boolean) as Void {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(Ink.rect(C, C, deg, 0, len + 3, hw + 3));
+        dc.fillPolygon(p[0] as Array<Graphics.Point2D>);
+        dc.setColor(0x6A6A68, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(p[1] as Array<Graphics.Point2D>);
         dc.setColor(RH, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(Ink.rect(C, C, deg, 0, len, hw));
+        dc.fillPolygon(p[2] as Array<Graphics.Point2D>);
         if (tip) {
             dc.setColor(TC, Graphics.COLOR_TRANSPARENT);
-            dc.fillPolygon(Ink.rect(C, C, deg, len - 10, len, hw));
+            dc.fillPolygon(p[3] as Array<Graphics.Point2D>);
         }
-    }
-
-    //! Jarum baja berpunggung di tengah: cahaya datang dari kiri atas, jadi terang kedua sisinya berganti saat jarum berputar.
-    function steelHand(dc as Graphics.Dc, deg as Float, len as Number, hw as Float, halo as Float, tip as Boolean) as Void {
-        var a = Math.toRadians(deg);
-        var dx = Math.sin(a);
-        var dy = -Math.cos(a);
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(side(dx, dy, 0, len + 2, hw + halo, hw + halo));
-        dc.fillPolygon(side(dx, dy, 0, len + 2, -hw - halo, -hw - halo));
-        for (var k = -1; k <= 1; k += 2) {
-            // Kecerahan sisi = seberapa menghadap cahaya: -1 membelakangi, 1 menghadap.
-            var g = (k * (dy + dx)) * 0.7071;
-            var v = (236 + (g > 0 ? 19 : 68) * g).toNumber();
-            dc.setColor((v << 16) | (v << 8) | (v - 4), Graphics.COLOR_TRANSPARENT);
-            dc.fillPolygon(side(dx, dy, 0, len, k * hw, k * hw));
-            if (tip) {
-                dc.setColor(g >= 0 ? 0xE8886A : 0xA85038, Graphics.COLOR_TRANSPARENT);
-                dc.fillPolygon(side(dx, dy, len - 14, len, k * hw, k * hw));
-            }
-        }
-    }
-
-    //! Setengah jarum dari punggung ke satu sisi (w < 0 = kiri), ujungnya meruncing ke punggung.
-    function side(dx as Decimal, dy as Decimal, r0 as Numeric, r1 as Numeric, w as Float, cut as Float) as Array<Graphics.Point2D> {
-        var nx = -dy * w;
-        var ny = dx * w;
-        var e = r1 - cut.abs();
-        return [
-            [C + dx * r0, C + dy * r0],
-            [C + dx * r1, C + dy * r1],
-            [C + dx * e + nx, C + dy * e + ny],
-            [C + dx * r0 + nx, C + dy * r0 + ny]
-        ] as Array<Graphics.Point2D>;
     }
 
     //! Always-on (AMOLED, requiresBurnInProtection): sedikit piksel menyala, semua digeser tiap menit.

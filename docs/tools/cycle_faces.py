@@ -61,7 +61,7 @@ def build(kind: str, states: list[str], dev_key: str, sdk: Path, rev: str) -> Pa
     reset = "        _tick = null;\n" if kind == "caliber" else ""
     txt = txt.replace(head, "    function onUpdate(dc as Graphics.Dc) as Void {\n        Sample.next();\n        _awake = !Sample.AOD;\n" + reset
                       + "        var t0 = System.getTimer();\n        draw1(dc);\n"
-                      "        System.println(\"STATE \" + Sample.I + \" \" + (System.getTimer() - t0));\n    }\n\n"
+                      "        System.println(\"STATE \" + Sample.I + \" \" + (System.getTimer() - t0) + \" \" + System.getSystemStats().usedMemory);\n    }\n\n"
                       "    function draw1(dc as Graphics.Dc) as Void {\n", 1)
     view.write_text(txt, encoding="utf-8")
     prg = cs.TEMP_ROOT / "bin" / f"{kind}_cycle.prg"
@@ -101,13 +101,13 @@ def main() -> None:
 
             start()
             got: dict[int, Image.Image] = {}
-            end = time.time() + 12 + 1.5 * len(states)
+            end = time.time() + 25 + 2.5 * len(states)
             while len(got) < len(states) and time.time() < end:
                 try:
                     line = lines.get(timeout=1)
                 except queue.Empty:
                     continue
-                m = re.match(r"STATE (\d+) (\d+)", line)
+                m = re.match(r"STATE (\d+) (\d+) (\d+)", line)
                 if "Exception in thread" in line:
                     start()  # output of another app's background event breaks monkeydo; the face keeps running
                     end += 10
@@ -125,7 +125,7 @@ def main() -> None:
                 got[i] = disp
                 name = states[i].replace("@", "-").replace(":", "-")
                 disp.save(out / f"{kind}-{name}.png")
-                print(f"{kind}-{name}: lit {lit:.2f}%  redraw {m[2]} ms")
+                print(f"{kind}-{name}: lit {lit:.2f}%  redraw {m[2]} ms  heap {int(m[3]) / 1024:.1f} KB")
             if len(got) < len(states):
                 print(f"{kind}: missing {[states[i] for i in range(len(states)) if i not in got]}")
             cols = min(4, len(states))

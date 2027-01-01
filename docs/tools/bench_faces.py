@@ -18,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -28,6 +29,7 @@ ROUNDS = 20
 WAKE_FRAMES = 5
 REPS = (2, 25, 0, 0, 0, 0, 2)  # per callback; more trips the watchdog
 PASSES = int(os.environ.get("PASSES", "3"))
+PASS_SEC = 15
 STEPS = ("full", "frame", "wake", "wake-all", "total", "aod")
 BENCH = """
     var _bn as Number = 0;
@@ -126,6 +128,9 @@ def main() -> None:
         for rev, kind, prg in jobs * PASSES:
             run = subprocess.Popen(["cmd.exe", "/d", "/c", str(sdk / "bin" / "monkeydo.bat"), str(prg), "fr165"],
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            # A background event of another app in the simulator can break monkeydo without closing its output: give up on that pass.
+            watch = threading.Timer(PASS_SEC, lambda: subprocess.run(["taskkill", "/PID", str(run.pid), "/T", "/F"], capture_output=True))
+            watch.start()
             for line in run.stdout:
                 if line.startswith("BENCH"):
                     v = list(map(int, line.split()[1:]))
@@ -135,6 +140,7 @@ def main() -> None:
                     break
                 if "rror" in line or "crash" in line:
                     print("  sim:", line.strip())
+            watch.cancel()
         for (kind, rev), rows in res.items():
             cells = [f"{n} {sorted(c)[len(c) // 2]:.1f} ({min(c):.1f}-{max(c):.1f})" for n, c in zip(STEPS, zip(*rows))]
             print(f"{kind:8} {rev:8} " + "  ".join(cells) + f"  heap {rows[-1][6]:.1f} KB  ({len(rows)} passes)")

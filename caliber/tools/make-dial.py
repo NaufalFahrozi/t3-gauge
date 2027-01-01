@@ -69,16 +69,7 @@ def save(a: np.ndarray, name: str) -> None:
     print(f"{name}: {out.shape[1]}x{out.shape[0]}, {(DRAW / name).stat().st_size} B")
 
 
-def facet(d: Plate, a: float, r0: float, r1: float, hw: float) -> None:
-    """Indeks berpunggung: dua sisi miring yang menangkap cahaya dari kiri atas, sama dengan jarum baja di T3FaceView.mc."""
-    dx, dy = math.sin(math.radians(a)), -math.cos(math.radians(a))
-    for k in (-1, 1):
-        g = k * (dy + dx) * 0.7071
-        v = round(206 + (40 if g > 0 else 76) * g)
-        d.d.polygon([d.p(dx * r - dy * w, dy * r + dx * w) for r, w in ((r0, 0), (r1, 0), (r1, k * hw), (r0, k * hw))], fill=(v, v, v - 4))
-
-
-def dial(steel: bool = False) -> None:
+def dial() -> None:
     d = Plate(390, 390, 195, 195)
     d.ring(193, 1, 0x222222)
     for i in range(60):
@@ -86,12 +77,11 @@ def dial(steel: bool = False) -> None:
             d.bar(i * 6, 184, 190, 0.55, 0x686868)
     for h in range(1, 12):
         if h not in (3, 9):
-            r0 = 172 if h == 6 else 166
-            facet(d, h * 30, r0, 183, 2.25) if steel else d.bar(h * 30, r0, 183, 1.75, 0xD8D8D4)
+            d.bar(h * 30, 172 if h == 6 else 166, 183, 1.75, 0xD8D8D4)
     for a in (-2.2, 2.2):
-        facet(d, a, 160, 183, 2) if steel else d.bar(a, 160, 183, 1.5, 0xD8D8D4)
+        d.bar(a, 160, 183, 1.5, 0xD8D8D4)
     d.disc(2.5, 0xD97757, 0, -188)
-    save(d.done(), "dial_steel.png" if steel else "dial.png")
+    save(d.done(), "dial.png")
 
 
 SUB = 127  # ganjil: drawCircle/drawArc berpusat di tengah piksel, jadi dasar subdial juga
@@ -168,7 +158,6 @@ if __name__ == "__main__":
     for n in (1, 2, 3):
         wait(n)
     dial()
-    dial(True)
     sub("sub.png", 0x202226, 0x4A1719)
     sub("sub_none.png", 0x202226, None)
     sub("sub_spent.png", 0x3A1214, 0x3A1214)

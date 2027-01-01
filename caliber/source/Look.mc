@@ -3,5 +3,4 @@
 module Look {
     const PULSE = false;   // gelombang jantung digambar titik terang seirama BPM saat layar bangun
     const PHASE = 64;      // persen lintasan gelombang di gambar contoh
-    const STEEL = false;   // jarum dan indeks baja faset, cahaya dari kiri atas (dial_steel.png)
 }
