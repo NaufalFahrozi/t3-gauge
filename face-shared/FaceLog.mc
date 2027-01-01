@@ -70,8 +70,8 @@ class FaceLog {
         }
     }
 
-    //! Satu gambar saat bangun selesai dalam ms.
-    function frame(ms as Number) as Void {
+    //! Satu gambar saat bangun selesai dalam ms; age = umur data basi yang terlihat (detik, 0 = segar).
+    function frame(ms as Number, age as Number) as Void {
         _frames++;
         _drawMs += ms;
         _maxMs = ms > _maxMs ? ms : _maxMs;
@@ -79,20 +79,16 @@ class FaceLog {
             _first = false;
             _firstMs += ms;
             _firstMax = ms > _firstMax ? ms : _firstMax;
+            if (age > 0) {
+                _stale++;
+                _age = age > _age ? age : _age;
+            }
         }
     }
 
     function aod(ms as Number) as Void {
         _aodN++;
         _aodMs += ms;
-    }
-
-    //! Umur data yang sedang terlihat (detik, 0 = segar), dipanggil sekali per bangun.
-    function seen(age as Number) as Void {
-        if (age > 0) {
-            _stale++;
-            _age = age > _age ? age : _age;
-        }
     }
 
     function stop() as Void {

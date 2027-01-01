@@ -30,6 +30,7 @@ class HairView extends WatchUi.WatchFace {
     var _log as FaceLog;
     var _col as Column;
     var _awake as Boolean = true;
+    var _unsure as Boolean = false;  // tampil saat layar belum menyala penuh; dicek lagi tiap gambar
 
     var _fClock as WatchUi.FontResource;
     var _fClockAod as WatchUi.FontResource?;   // dimuat saat always-on pertama kali dipakai
@@ -47,11 +48,18 @@ class HairView extends WatchUi.WatchFace {
     function onShow() as Void {
         _data.show();
         _log.show();
-        // Balik dari glance/app dengan layar menyala bisa terjadi tanpa onExitSleep.
-        if (System has :getDisplayMode && System.getDisplayMode() == System.DISPLAY_MODE_HIGH_POWER) {
-            _awake = Sample.CLOCK >= 0 ? _awake : true;
-            _log.wake();
+        // Balik dari glance/app bisa terjadi tanpa onExitSleep, dan bisa juga saat layarnya sudah redup.
+        if (Sample.CLOCK < 0 && System has :getDisplayMode) {
+            _awake = displayOn();
+            _unsure = !_awake;
+            if (_awake) {
+                _log.wake();
+            }
         }
+    }
+
+    function displayOn() as Boolean {
+        return System has :getDisplayMode && System.getDisplayMode() == System.DISPLAY_MODE_HIGH_POWER;
     }
 
     function onHide() as Void {
@@ -69,6 +77,7 @@ class HairView extends WatchUi.WatchFace {
 
     function onExitSleep() as Void {
         _awake = true;
+        _unsure = false;
         _log.wake();
         _data.findQuota();
         WatchUi.requestUpdate();
@@ -76,6 +85,7 @@ class HairView extends WatchUi.WatchFace {
 
     function onEnterSleep() as Void {
         _awake = false;
+        _unsure = false;
         _log.sleep();
         WatchUi.requestUpdate();
     }
@@ -84,6 +94,11 @@ class HairView extends WatchUi.WatchFace {
 
     function onUpdate(dc as Graphics.Dc) as Void {
         var began = System.getTimer();
+        if (_unsure && displayOn()) {
+            _awake = true;
+            _unsure = false;
+            _log.wake();
+        }
         if (dc has :setAntiAlias) {
             dc.setAntiAlias(true);
         }
@@ -123,7 +138,7 @@ class HairView extends WatchUi.WatchFace {
         }
         drawVitals(dc, C, Y_VITAL, vit[0], vit[1], false);
         if (_awake) {
-            _log.frame(System.getTimer() - began);
+            _log.frame(System.getTimer() - began, Dial.oldest(s));
         }
     }
 

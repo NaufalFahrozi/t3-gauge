@@ -833,6 +833,16 @@ const claudeLimits = (min, extra = {}) => ({
 });
 const CLAUDE = [{ key: 'c', instanceId: 'claudeAgent', driver: 'claudeAgent', family: 'c', name: 'DINK', session: 'five_hour', weekly: 'seven_day' }];
 
+test('waktu snapshot cuma dari provider yang tampil: provider berkredit yang segar nggak menyamarkan data basi', () => {
+  const at = (ms) => new Date(ms).toISOString();
+  const providers = [{ instanceId: 'a', family: 'c', name: 'A' }, { instanceId: 'b', family: 'o', name: 'B' }].map((p) => ({ ...CLAUDE[0], key: undefined, ...p }));
+  const old = NOW - 3600_000;
+  const snap = buildSnapshot({ a: { checkedAt: at(old), windows: claudeLimits(0).windows },
+    b: { checkedAt: at(NOW), windows: [{ id: 'credits', usedPercent: 3 }] } }, NOW, providers);
+  assert.equal(snap.p.length, 1);
+  assert.equal(snap.t, Math.floor(old / 1000));
+});
+
 test('provider tetap ditemukan dan memakai angka terakhir saat cache-nya kosong atau rusak', () => {
   const dir = mkdtempSync(join(tmpdir(), 't3g-mem-'));
   try {

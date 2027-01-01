@@ -40,7 +40,8 @@ module Dial {
             s.est = l5[1] == 1;
             s.week = Quota.left5(d[b + 3], d[b + 4], now)[0];
             // encodeSlots menyalin limit mingguan ke bidang 5 jam kalau mingguan yang menentukan.
-            s.weekly = d[b + 1] >= 0 && d[b + 1] == d[b + 3] && d[b + 2] == d[b + 4];
+            // 0% tanpa waktu reset = akun yang belum dipakai, bukan limit mingguan.
+            s.weekly = (d[b + 1] > 0 || d[b + 2] > 0) && d[b + 1] == d[b + 3] && d[b + 2] == d[b + 4];
             s.age = Quota.age(d[b], now);
             s.stale = s.left >= 0 && s.age > Quota.STALE_SEC;
             s.reset = (s.left >= 0 && d[b + 2] > now) ? d[b + 2] : 0;

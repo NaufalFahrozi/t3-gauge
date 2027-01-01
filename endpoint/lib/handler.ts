@@ -36,7 +36,10 @@ export interface HandlerDeps {
 }
 
 const DEFAULT_DIAG_WAIT_MS = 250;
-/** A watch that lost its settings waits longer, once: without the answer it would only ask again. */
+/**
+ * Requests that carry a settings change or ask for the backup wait longer (rare): work left over after the response
+ * may never finish, and the watch counts a 200 as saved.
+ */
 const SETTINGS_WAIT_MS = 2000;
 
 const BASE_HEADERS = {
@@ -148,7 +151,7 @@ async function handleGet(
     );
     return jsonResponse({ error: 'storage_error' }, 500);
   }
-  await waitBounded(diagDone, diag?.ct === 0 ? SETTINGS_WAIT_MS : deps.diagWaitMs);
+  await waitBounded(diagDone, diag?.ct !== undefined || diag?.uv !== undefined ? SETTINGS_WAIT_MS : deps.diagWaitMs);
 
   if (!record) {
     return jsonResponse({ error: 'no_snapshot' }, 404);

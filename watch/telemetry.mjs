@@ -25,19 +25,23 @@ export function parseFaceLogs(texts) {
   return [...lines].map(parseFaceLine).filter(Boolean).sort((a, b) => a.ts - b.ts || (a.kind === 'S') - (b.kind === 'S'));
 }
 
-/** Face yang aktif pada waktu t, atau null kalau nggak diketahui. rows urut waktu. */
+/** Face yang aktif pada waktu t, atau null kalau nggak diketahui. rows urut waktu. Sesudah baris terakhir face yang sama
+ *  dianggap masih aktif paling lama MAX_GAP_SEC: penggantinya baru terlihat di tarikan log berikutnya. */
 export function activeFace(rows, t) {
   let last = null;
   for (const r of rows) {
     if (r.kind !== 'S' && t >= r.ts - r.sec && t <= r.ts) return r.face;
     if (r.ts <= t) last = r;
   }
-  return last && last.kind !== 'E' ? last.face : null;
+  if (!last || last.kind === 'E' || (last === rows.at(-1) && t - last.ts > MAX_GAP_SEC)) return null;
+  return last.face;
 }
 
-/** Tempelkan face ke sampel baterai server ({t, bat, dm, ch}); yang sudah punya face nggak dihapus. */
+/** Tempelkan face ke sampel baterai server ({t, bat, dm, ch}). Dihitung ulang dari log tiap kali, jadi dugaan lama ikut
+ *  terkoreksi; face yang tersimpan cuma dipakai untuk waktu sebelum log tertua. */
 export function tagSamples(samples, rows) {
-  return samples.map((s) => ({ ...s, face: activeFace(rows, s.t) ?? s.face ?? null }));
+  const start = rows.length ? rows[0].ts - (rows[0].sec ?? 0) : Infinity;
+  return samples.map((s) => ({ ...s, face: s.t < start ? s.face ?? null : activeFace(rows, s.t) }));
 }
 
 /** Gabung sampel lama dan baru per waktu: field baru menang, face yang sudah diketahui tetap. */

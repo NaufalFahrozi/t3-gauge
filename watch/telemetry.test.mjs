@@ -29,6 +29,7 @@ test('log yang ditarik dua kali nggak dihitung dua kali, dan rata-rata ditimbang
 test('face aktif per sampel: di dalam catatan, sesudah mulai, sesudah berhenti', () => {
   const rows = parseFaceLogs([log.join('\n')]);
   assert.deepEqual([999, 1001, 1004.5, 1006, 1009].map((h) => activeFace(rows, h * H)), [null, 'c', null, 'h', 'h']);
+  assert.equal(activeFace(rows, 1012 * H), null); // terlalu lama sesudah baris terakhir: nggak ditebak
 });
 
 test('laju baterai dipisah per face dan mode layar; cas dan jarak jauh dibuang', () => {
@@ -36,6 +37,13 @@ test('laju baterai dipisah per face dan mode layar; cas dan jarak jauh dibuang',
   const s = (h, bat, dm, ch = 0) => ({ t: h * H, bat, dm, ch });
   const d = drainBy(tagSamples([s(1000.5, 90, 1), s(1001.5, 89, 1), s(1002.5, 88, 2), s(1003.5, 88, 2), s(1005.5, 88, 1), s(1006.5, 88, 1, 1), s(1011, 70, 1)], rows));
   assert.deepEqual(d, { c: { 1: { hours: 1, drop: 1, pctPerDay: 24 }, 2: { hours: 1, drop: 0, pctPerDay: 0 } } });
+});
+
+test('dugaan face terkoreksi begitu log berikutnya menunjukkan face itu sudah berhenti', () => {
+  const sample = [{ t: 1006 * H, bat: 50 }];
+  const early = tagSamples(sample, parseFaceLogs([log.slice(0, 4).join('\n')]));
+  assert.equal(early[0].face, 'h');
+  assert.equal(tagSamples(early, parseFaceLogs([[...log.slice(0, 4), line('h', 'E', 1005.5 * H, [H / 2])].join('\n')]))[0].face, null);
 });
 
 test('face yang sudah tersimpan tetap ada setelah log jam berputar', () => {

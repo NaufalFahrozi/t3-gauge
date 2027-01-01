@@ -62,6 +62,27 @@ function test_dial_week_rules(logger as Logger) as Boolean {
         && later[0].left == 100 && later[0].est && !later[0].spent();
 }
 
+//! Akun yang belum dipakai (0% tanpa waktu reset di kedua limit) bukan "mingguan yang menentukan".
+(:test)
+function test_dial_unused_account(logger as Logger) as Boolean {
+    var p0 = { "d" => "c", "n" => "MAIN", "k" => 900, "s" => [0, 0], "w" => [0, 0] };
+    var s = slotsOf(Quota.encodeSlots({ "t" => 900 }, p0, p0, 0, "CLAU", 0, "CLAU", 1000), 1000);
+    return slotIs(logger, s[0], [100, false, 100, false, false, 0]);
+}
+
+//! Umur data basi dicatat sekali per bangun, di gambar pertama.
+(:test)
+function test_face_log_stale(logger as Logger) as Boolean {
+    var log = new FaceLog("c", new FaceData());
+    log.wake();
+    log.frame(5, 2700);
+    log.frame(5, 2701);
+    log.sleep();
+    log.wake();
+    log.frame(5, 0);
+    return log._stale == 1 && log._age == 2700 && log._frames == 3;
+}
+
 (:test)
 function test_dial_level(logger as Logger) as Boolean {
     return Dial.level(100) == 0 && Dial.level(31) == 0 && Dial.level(30) == 1 && Dial.level(11) == 1

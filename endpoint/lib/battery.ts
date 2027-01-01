@@ -99,7 +99,7 @@ export interface BatteryHistory {
 
 /**
  * Drain rate over [nowSec - windowSec, nowSec]. Pairs consecutive samples:
- * - bat rose, or both samples say charging -> pair skipped
+ * - bat rose, or either sample says charging -> pair skipped
  * - gap > MAX_PAIR_GAP_SEC        -> pair skipped (watch away from the phone, a charge may be hidden)
  * - otherwise                     -> drop = a.bat - b.bat (>= 0) over dt
  * rate = sum(drop) / sum(dt) * 86400. Equal readings count as zero drain.
@@ -125,7 +125,7 @@ export function computeDrain(
     if (dm !== undefined && (a.dm !== dm || b.dm !== dm)) continue;
     const dt = b.ts - a.ts;
     if (dt <= 0) continue;
-    if (b.bat > a.bat || (a.ch === 1 && b.ch === 1)) {
+    if (b.bat > a.bat || a.ch === 1 || b.ch === 1) {
       chargingSec += dt;
     } else if (dt > MAX_PAIR_GAP_SEC) {
       gapSec += dt;

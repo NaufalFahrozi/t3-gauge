@@ -92,6 +92,12 @@ describe('computeDrain', () => {
     assert.equal(r.gapSec, 6 * H);
   });
 
+  it('a pair that starts or ends on the charger is not drain', () => {
+    const at = (h: number, bat: number, ch: number) => ({ ...s(h, bat), ch });
+    const r = computeDrain([at(0, 100, 1), at(1, 100, 0), at(2, 99, 0), at(3, 99, 1)], BASE + 4 * H, 86400);
+    assert.deepEqual([r.pairs, r.pctPerDay, r.chargingSec], [1, 24, 2 * H]);
+  });
+
   it('only looks inside the window and returns null without a usable pair', () => {
     const samples = [s(0, 90), s(1, 80), s(30, 70), s(31, 69)];
     const day = computeDrain(samples, BASE + 31 * H, 86400);
@@ -221,6 +227,14 @@ describe('Upstash battery ring buffer', () => {
 
     assert.equal(calls.filter((c) => c === 'hset').length, 3);
     assert.equal(calls.filter((c) => c === 'lpush').length, 5);
+  });
+
+  it('plugging in or out is stored even when the percentage stays the same', async () => {
+    const { redis, calls } = fakeRedis();
+    const store = createUpstashDiagStore(ENV, redis);
+    const rx = BASE - (BASE % H) + H;
+    for (const ch of [0, 0, 1, 1]) await store.pushDiag({ ...entry(rx, 100), ch });
+    assert.equal(calls.filter((c) => c === 'hset').length, 2);
   });
 
   it('an awake sample (glance or app) does not lock the hour: the resting screen mode still gets stored', async () => {

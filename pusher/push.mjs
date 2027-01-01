@@ -1049,6 +1049,7 @@ export function buildSnapshot(limits, now = Date.now(), providers = PROVIDERS) {
   const snap = { v: 1, t: sec(newest || now), c: null, g: null };
   const multi = providers.some((p) => typeof p.family === 'string' && p.family);
   const list = [];
+  let shown = 0; // waktu cek terbaru di antara provider yang benar-benar tampil
   for (const p of providers) {
     const ul = limits[p.instanceId];
     if (!ul || ul.unavailable || !Array.isArray(ul.windows) || ul.windows.length === 0) {
@@ -1072,6 +1073,7 @@ export function buildSnapshot(limits, now = Date.now(), providers = PROVIDERS) {
     if (Number.isFinite(rc)) entry.r = rc;
     const rx = Date.parse(ul.resetCredits?.nextExpiresAt ?? '');
     if (Number.isFinite(rc) && rc > 0 && Number.isFinite(rx)) entry.x = sec(rx);
+    shown = Math.max(shown, entry.k);
     if (p.key) snap[p.key] = entry;
     if (multi) {
       list.push({
@@ -1082,6 +1084,7 @@ export function buildSnapshot(limits, now = Date.now(), providers = PROVIDERS) {
       });
     }
   }
+  if (shown > 0) snap.t = shown;
   if (multi && list.length > 0) snap.p = list;
   return snap;
 }

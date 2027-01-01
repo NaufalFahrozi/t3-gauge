@@ -32,7 +32,7 @@ class T3FaceView extends WatchUi.WatchFace {
     const LOW = [57, 211, 260, 284];
     const HIGH = [73, 107, 155, 179];
     const BOTH = [62, 112, 160, 184];   // dua-duanya di atas: tanggal + HR pindah ke bawah, kolom merapat ke tengah
-    const ORBIT = [154, 139];
+    const ORBIT = [151, 137];   // + 12 px latar logo = tetap di dalam INNER
     const INNER = 163;      // semua di dalam jari-jari ini digambar ulang, di luarnya tick yang tetap
     const Y_DATE = [92, 252];            // di atas / di bawah poros
     const HR_DY = 31;
@@ -44,10 +44,12 @@ class T3FaceView extends WatchUi.WatchFace {
     var _log as FaceLog;
     var _col as Column;
     var _awake as Boolean = true;
+    var _unsure as Boolean = false;  // tampil saat layar belum menyala penuh; dicek lagi tiap gambar
 
     // Sudut jarum frame ini, dan awal menit ini (untuk isi dial yang cuma berubah tiap menit).
     var _hDeg as Float = 0.0;
     var _mDeg as Float = 0.0;
+    var _bars as Array< Array< Array<Graphics.Point2D> > >?;   // bentuk jarum jam dan menit detik ini
     var _h0 as Float = 0.0;
     var _m0 as Float = 0.0;
 
@@ -95,10 +97,13 @@ class T3FaceView extends WatchUi.WatchFace {
         _log.show();
         _tick = null;
         _t0 = System.getTimer();
-        // Balik dari glance/app dengan layar menyala bisa terjadi tanpa onExitSleep.
-        if (displayOn()) {
-            _awake = true;
-            _log.wake();
+        // Balik dari glance/app bisa terjadi tanpa onExitSleep, dan bisa juga saat layarnya sudah redup.
+        if (Sample.CLOCK < 0 && System has :getDisplayMode) {
+            _awake = displayOn();
+            _unsure = !_awake;
+            if (_awake) {
+                _log.wake();
+            }
         }
     }
 
@@ -118,6 +123,7 @@ class T3FaceView extends WatchUi.WatchFace {
 
     function onExitSleep() as Void {
         _awake = true;
+        _unsure = false;
         _tick = null;
         _t0 = System.getTimer();
         _log.wake();
@@ -128,6 +134,7 @@ class T3FaceView extends WatchUi.WatchFace {
 
     function onEnterSleep() as Void {
         _awake = false;
+        _unsure = false;
         stopSweep();
         _log.sleep();
         WatchUi.requestUpdate();
@@ -179,6 +186,11 @@ class T3FaceView extends WatchUi.WatchFace {
 
     function onUpdate(dc as Graphics.Dc) as Void {
         var began = System.getTimer();
+        if (_unsure && displayOn()) {
+            _awake = true;
+            _unsure = false;
+            _log.wake();
+        }
         var clock = System.getClockTime();
         var h = clock.hour;
         var m = clock.min;
@@ -211,10 +223,12 @@ class T3FaceView extends WatchUi.WatchFace {
             clear(dc);
             drawTicks(dc);
             drawFace(dc, sec, true);
+            _bars = null;
         } else {
             // Isi dial cuma dicek sekali per detik; frame lain tinggal menyalin buffer.
             if (_tick == null || sec != _tick) {
                 _tick = sec;
+                _bars = null;
                 var bd = buf.getDc();
                 if (bd has :setAntiAlias) {
                     bd.setAntiAlias(true);
@@ -233,7 +247,7 @@ class T3FaceView extends WatchUi.WatchFace {
         }
         drawHands(dc, _awake ? f : -1.0);
         if (_awake) {
-            _log.frame(System.getTimer() - began);
+            _log.frame(System.getTimer() - began, _age);
         }
         if (_timer == null && buf != null && _awake && began - _t0 < FREE_MS && displayOn()) {
             WatchUi.requestUpdate();
@@ -378,9 +392,20 @@ class T3FaceView extends WatchUi.WatchFace {
 
     //! Jarum blok: halo hitam 3 px, ujung menit 10 px terakota. Pangkalnya berhenti di poros cincin, tanpa buntut.
     //! Detik (cuma saat bangun): garis tipis + ekor cahaya di tepi.
+    //! Jarum jam dan menit cuma bergeser 0,3 px per detik, jadi bentuknya dihitung sekali per detik (_bars = null).
     function drawHands(dc as Graphics.Dc, sec as Float) as Void {
-        handBar(dc, _hDeg, HOUR_LEN, 3.25, false);
-        handBar(dc, _mDeg, MIN_LEN, 2.0, true);
+        if (_bars == null) {
+            _bars = [bar(_hDeg, HOUR_LEN, 3.25), bar(_mDeg, MIN_LEN, 2.0)] as Array< Array< Array<Graphics.Point2D> > >;
+        }
+        var bars = _bars as Array< Array< Array<Graphics.Point2D> > >;
+        for (var i = 0; i < 2; i++) {
+            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+            dc.fillPolygon(bars[i][0]);
+            dc.setColor(RH, Graphics.COLOR_TRANSPARENT);
+            dc.fillPolygon(bars[i][1]);
+        }
+        dc.setColor(TC, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(bars[1][2]);
         if (sec >= 0) {
             dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
             dc.fillPolygon(Ink.rect(C, C, sec * 6, -26, 182, 2.4));
@@ -424,15 +449,10 @@ class T3FaceView extends WatchUi.WatchFace {
         dc.fillCircle(C + 191 * x, C + 191 * y, 2.5);
     }
 
-    function handBar(dc as Graphics.Dc, deg as Float, len as Number, hw as Float, tip as Boolean) as Void {
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(Ink.rect(C, C, deg, 0, len + 3, hw + 3));
-        dc.setColor(RH, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(Ink.rect(C, C, deg, 0, len, hw));
-        if (tip) {
-            dc.setColor(TC, Graphics.COLOR_TRANSPARENT);
-            dc.fillPolygon(Ink.rect(C, C, deg, len - 10, len, hw));
-        }
+    //! Bentuk satu jarum: halo hitam, badan, ujung 10 px.
+    function bar(deg as Float, len as Number, hw as Float) as Array< Array<Graphics.Point2D> > {
+        return [Ink.rect(C, C, deg, 0, len + 3, hw + 3), Ink.rect(C, C, deg, 0, len, hw), Ink.rect(C, C, deg, len - 10, len, hw)]
+            as Array< Array<Graphics.Point2D> >;
     }
 
     //! Always-on (AMOLED, requiresBurnInProtection): jarum kerangka, angka, jam reset, hari, HR, baterai. Sedikit piksel
