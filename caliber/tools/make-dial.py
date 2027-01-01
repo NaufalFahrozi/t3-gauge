@@ -143,7 +143,7 @@ def ecg(n: int, dim: float, name: str) -> None:
 
 
 def wait(n: int) -> None:
-    """Gelombang berwarna rata yang redup: bagian yang belum dilewati titik terang (varian PULSE)."""
+    """Gelombang berwarna rata yang redup: bagian yang belum dilewati titik terang saat layar bangun."""
     x0, y = 2.0, H / 2
     d = Plate(W, H, 0, 0)
     for i in range(1201):

@@ -283,9 +283,7 @@ class T3FaceView extends WatchUi.WatchFace {
                 dc.setAntiAlias(true);
             }
         }
-        if (Look.PULSE) {
-            drawPulse(dc);
-        }
+        drawPulse(dc);
         drawHands(dc, _awake ? f : -1.0, tick);
         _log.frame(System.getTimer() - began, _age);
         if (_timer == null && buf != null && _awake && began - _t0 < FREE_MS && displayOn()) {
@@ -499,7 +497,8 @@ class T3FaceView extends WatchUi.WatchFace {
             return;
         }
         var n = Ecg.beats(hr);
-        var ms = Sample.CLOCK >= 0 ? 600 * n * Look.PHASE / hr : System.getTimer() - _t0;
+        // Gambar contoh (jam dipatok) menampilkan gelombang yang sudah diam.
+        var ms = Sample.CLOCK >= 0 ? -1 : System.getTimer() - _t0;
         if (ms < 0 || ms > 5000) {
             return;
         }
