@@ -15,16 +15,16 @@ class HairView extends WatchUi.WatchFace {
     const RH = 0xF2F2EE;
     const TC = 0xD97757;
     const LV = [0x2EA066, 0xE5A23D, 0xE5484D];   // ok / warn / crit
-    const DIM = [0x1D6642, 0x8C6120, 0xA83236];  // basi / perkiraan
+    const DIM = [0x1A5638, 0x77521C, 0x8E2C30];  // basi / perkiraan
 
     // Garis dasar tiap baris dan pusat kolom kuota (C +- SLOT).
-    const Y_DATE = 88;
-    const Y_CLOCK = 184;
-    const Y_HEAD = 214;
-    const Y_NUM = 265;
+    const Y_DATE = 97;
+    const Y_CLOCK = 197;
+    const Y_HEAD = 231;
+    const Y_NUM = 269;
     const Y_RESET = 291;
-    const Y_VITAL = 333;
-    const SLOT = 70;
+    const Y_VITAL = 328;
+    const SLOT = 58;
 
     var _data as FaceData;
     var _log as FaceLog;
@@ -34,7 +34,6 @@ class HairView extends WatchUi.WatchFace {
 
     var _fClock as WatchUi.FontResource;
     var _fClockAod as WatchUi.FontResource?;   // dimuat saat always-on pertama kali dipakai
-    var _fDate as WatchUi.FontResource;
 
     function initialize() {
         WatchFace.initialize();
@@ -42,7 +41,6 @@ class HairView extends WatchUi.WatchFace {
         _log = new FaceLog("h", _data);
         _col = new Column();
         _fClock = WatchUi.loadResource(Rez.Fonts.Clock) as WatchUi.FontResource;
-        _fDate = WatchUi.loadResource(Rez.Fonts.Date) as WatchUi.FontResource;
     }
 
     function onShow() as Void {
@@ -120,12 +118,12 @@ class HairView extends WatchUi.WatchFace {
         var dow = info.day_of_week as Number;
         var date = [FaceText.dow(dow), (info.day as Number).format("%d"), FaceText.mon(info.month as Number)];
         var s = _data.slots(now);
-        var t = [FaceText.reset(s[0], now, sec, dow), FaceText.reset(s[1], now, sec, dow)];
+        var t = [Column.resetText(s[0], FaceText.reset(s[0], now, sec, dow)), Column.resetText(s[1], FaceText.reset(s[1], now, sec, dow))];
         var vit = _data.vitals();
         var same = s[0].fam == s[1].fam;
 
         if (!_awake && System.getDeviceSettings().requiresBurnInProtection) {
-            drawAod(dc, h, m, s, t, same, date, vit[0], vit[1]);
+            drawAod(dc, h, m, s, t, same, date);
             _log.aod(System.getTimer() - began);
             return;
         }
@@ -134,9 +132,9 @@ class HairView extends WatchUi.WatchFace {
         drawClock(dc, C, Y_CLOCK, h, m, false);
         for (var i = 0; i < 2; i++) {
             drawArc(dc, i, s[i]);
-            _col.draw(dc, C + (i == 0 ? -SLOT : SLOT), Y_HEAD, Y_NUM, Y_RESET, s[i], t[i][0], t[i][1], same);
+            _col.draw(dc, C + (i == 0 ? -SLOT : SLOT), Y_HEAD, Y_NUM, Y_RESET, s[i], t[i], same, false);
         }
-        drawVitals(dc, C, Y_VITAL, vit[0], vit[1], false);
+        _col.vitals(dc, C, Y_VITAL, vit[0], vit[1]);
         if (_awake) {
             _log.frame(System.getTimer() - began, Dial.oldest(s));
         }
@@ -180,14 +178,14 @@ class HairView extends WatchUi.WatchFace {
         dc.fillCircle(bx, by, bead[0] - bead[1]);
     }
 
-    //! "FRI 1 JAN"; kalau ada provider basi, umur data yang paling tua ikut ditulis amber: "FRI 1 · 45M AGO".
+    //! "FRI 1 JAN"; kalau ada provider basi, umur data yang paling tua ikut ditulis amber: "FRI 1 45M".
     function drawDate(dc as Graphics.Dc, cx as Number, y as Number, date as Array<String>, age as Number) as Void {
         var tr = 1.0;
         if (age <= 0) {
-            Ink.tracked(dc, cx, y, _fDate, [date[0] + " ", date[1], " " + date[2]], [0x9CA0A6, RH, 0x9CA0A6], tr);
+            Ink.tracked(dc, cx, y, _col.fLabel, [date[0] + " ", date[1], " " + date[2]], [0x8E9298, RH, 0x8E9298], tr);
             return;
         }
-        Ink.tracked(dc, cx, y, _fDate, [date[0] + " ", date[1] + "  ", FaceText.age(age)], [0x9CA0A6, RH, LV[1]], tr);
+        Ink.tracked(dc, cx, y, _col.fLabel, [date[0] + " ", date[1] + "  ", FaceText.ageShort(age)], [0x8E9298, RH, LV[1]], tr);
     }
 
     //! Jam digital 24 jam: digit di sel tetap (Hair.glyphX), titik dua = dua lingkaran di x = cx, simetris
@@ -212,39 +210,18 @@ class HairView extends WatchUi.WatchFace {
         dc.fillCircle(cx, mid + gap, aod ? 2.5 : 3.0);
     }
 
-    //! Hati + HR dan ikon baterai + persen, satu baris di tengah. HR tinggi terakota (bukan merah), baterai amber
-    //! <= 20% dan oranye <= 10%: merah cuma untuk kuota kritis.
-    function drawVitals(dc as Graphics.Dc, cx as Number, y as Number, hr as Number?, batt as Number, aod as Boolean) as Void {
-        var f = aod ? _col.fAodSmall : _col.fVital;
-        var hv = FaceText.vital(hr);
-        var bv = batt.format("%d");
-        var wh = dc.getTextWidthInPixels(hv, f);
-        var wb = dc.getTextWidthInPixels(bv, f);
-        var x = cx - (18 + wh + 24 + 26 + wb) / 2;
-        var bc = FaceText.battColor(batt);
-
-        Column.heart(dc, x, y, hr == null ? 0x3A3A3A : (aod ? 0x5E3426 : TC));
-        dc.setColor(hr == null ? 0x555555 : (aod ? 0x7A7A76 : ((hr as Number) >= 145 ? TC : 0xC8CACC)), Graphics.COLOR_TRANSPARENT);
-        Ink.textB(dc, x + 18, y, f, hv, Graphics.TEXT_JUSTIFY_LEFT);
-        x += 18 + wh + 24;
-        Column.battery(dc, x, y, batt, aod ? 0x4A4E54 : (bc >= 0 ? bc : 0x8A8E94));
-        dc.setColor(aod ? (batt <= 20 ? 0x8C6120 : 0x7A7A76) : (bc >= 0 ? bc : 0xC8CACC), Graphics.COLOR_TRANSPARENT);
-        Ink.textB(dc, x + 26, y, f, bv, Graphics.TEXT_JUSTIFY_LEFT);
-    }
-
     //! Always-on (AMOLED, requiresBurnInProtection): tata letak sama tanpa busur, jam Thin 88 px abu di garis tengah yang
     //! sama, semua digeser +-6 px tiap menit (Shift.grid).
-    function drawAod(dc as Graphics.Dc, h as Number, m as Number, s as Array<Slot>, t as Array<Array<String>>, same as Boolean,
-            date as Array<String>, hr as Number?, batt as Number) as Void {
+    function drawAod(dc as Graphics.Dc, h as Number, m as Number, s as Array<Slot>, t as Array<String>, same as Boolean,
+            date as Array<String>) as Void {
         var off = Shift.grid(m, 6);
         var cx = C + off[0];
         var dy = off[1];
-        _col.label(dc, cx, Y_DATE + dy, date[0] + " " + date[1] + " " + date[2], 0x82868C);
+        _col.label(dc, cx, Y_DATE + dy, date[0] + " " + date[1] + " " + date[2], 0x7A7E84);
         drawClock(dc, cx, Y_CLOCK + dy, h, m, true);
         for (var i = 0; i < 2; i++) {
-            _col.drawAod(dc, cx + (i == 0 ? -SLOT : SLOT), Y_HEAD + 4 + dy, Y_NUM + dy, Y_RESET - 4 + dy, s[i], t[i][0], same);
+            _col.draw(dc, cx + (i == 0 ? -SLOT : SLOT), Y_HEAD + dy, Y_NUM + dy, Y_RESET + dy, s[i], t[i], same, true);
         }
-        drawVitals(dc, cx, Y_VITAL + dy, hr, batt, true);
     }
 }
 

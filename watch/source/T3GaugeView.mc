@@ -372,38 +372,45 @@ class T3GaugeView extends WatchUi.View {
         var s = Store.window(prov, "s");
         var week = Store.weekRules(prov);
         var note = extra(prov);
-        var top = note.length() > 0 ? 95 : 108;
+        var top = note.size() > 0 ? 95 : 108;
         if (week && Store.pct(s) < 0) {
             windowBlock(dc, 150, "7d", Store.window(prov, "w"), stale, false);
         } else {
             windowBlock(dc, top, "5h", s, stale, week);
             windowBlock(dc, top + 101, "7d", Store.window(prov, "w"), stale, false);
         }
-        if (note.length() > 0) {
-            dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(195, 297, _lblFont, note, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (note.size() > 0) {
+            // Bagian yang dicari (jumlah credit, atau persennya) putih, keterangannya abu.
+            var w0 = dc.getTextWidthInPixels(note[0], _lblFont);
+            var nx = 195 - (w0 + dc.getTextWidthInPixels(note[1], _lblFont)) / 2;
+            var vc = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
+            var credit = prov.get("r") instanceof Number && (prov.get("r") as Number) > 0;
+            dc.setColor(credit ? Graphics.COLOR_WHITE : Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(nx, 297, _lblFont, note[0], vc);
+            dc.setColor(credit ? Store.COLOR_TEXT2 : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(nx + w0, 297, _lblFont, note[1], vc);
         }
     }
 
     //! Satu baris tambahan halaman detail, cuma kalau ada isinya: reset credit Claude, atau kuota model Claude/GPT yang
     //! dipakai lewat Antigravity.
-    private function extra(prov as Dictionary) as String {
+    private function extra(prov as Dictionary) as Array<String> {
         var r = prov.get("r");
         if (r instanceof Number && (r as Number) > 0) {
             var n = r as Number;
             var x = prov.get("x");
-            return n.format("%d") + (n == 1 ? " reset credit" : " reset credits")
-                + (x instanceof Number && (x as Number) > 0 ? " · until " + Fmt.dateText(x as Number) : "");
+            return [n.format("%d") + (n == 1 ? " reset credit" : " reset credits"),
+                (x instanceof Number && (x as Number) > 0) ? " · until " + Fmt.dateText(x as Number) : ""] as Array<String>;
         }
         var o = prov.get("o");
         if (o instanceof Array && o.size() >= 2) {
             var a = (o[0] instanceof Number) ? o[0] as Number : -1;
             var b = (o[1] instanceof Number) ? o[1] as Number : -1;
             if (a > 0 || b > 0) {
-                return "Claude/GPT 5h " + Store.leftText(a) + " · 7d " + Store.leftText(b);
+                return ["Claude/GPT ", "5h " + Store.leftText(a) + " · 7d " + Store.leftText(b)] as Array<String>;
             }
         }
-        return "";
+        return [] as Array<String>;
     }
 
     //! Satu window di halaman detail: "5h" + sisa besar, bar sisa, lalu jam reset (kiri) dan hitung mundurnya (kanan).
@@ -414,7 +421,7 @@ class T3GaugeView extends WatchUi.View {
         var stale = dataStale || Store.isEst(w);
         var vc = Graphics.TEXT_JUSTIFY_VCENTER;
         var base = y + Graphics.getFontAscent(_valFont) / 2 - 1;
-        drawBase(dc, DX1, base, _titleFont, label, Store.COLOR_TEXT2);
+        drawBase(dc, drawBase(dc, DX1, base, _titleFont, label, Graphics.COLOR_WHITE) + 7, base, _numFont, "left", Store.COLOR_TEXT2);
         var vt = Store.pctText(w);
         drawBase(dc, DX2 - dc.getTextWidthInPixels(vt, _valFont), base, _valFont, vt, blocked ? Store.COLOR_LABEL : sessionColor(p, stale));
 

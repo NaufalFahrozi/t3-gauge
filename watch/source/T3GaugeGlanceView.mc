@@ -5,9 +5,9 @@ import Toybox.System;
 import Toybox.WatchUi;
 
 //! Glance: strip sempit (area konten fr165 261x124 px; sisi kanan baris atas terpotong lingkaran layar, yang
-//! kelihatan ~190 px). Per provider satu baris: logo, "5h 58% ↻12:23" (window penentu, persen SISA, jam reset), dan dua
-//! bar sisa di bawahnya (atas 5 jam, bawah mingguan). Data lama: ikon jam amber menggantikan label, angka & bar redup,
-//! jam reset tetap terang.
+//! kelihatan ~190 px). Per provider satu baris: logo, "5h 58% ↻2h" (window penentu, persen SISA, hitung mundur reset), dan dua
+//! bar sisa di bawahnya (atas 5 jam, bawah mingguan). Data lama: angka & bar redup, ikon jam amber di ujung
+//! kanan; hitung mundurnya tetap benar.
 //! Keputusan desain (2 ronde review): docs/desain.md.
 //! Saat tampil, glance minta data baru sendiri (paling sering tiap Fetch.GLANCE_MIN_SEC); fr165
 //! menjaga glance tetap hidup ("liveUpdates": true di simulator.json SDK), jadi hasilnya langsung
@@ -179,35 +179,34 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
         var head = week ? w : (Store.pct(full) >= 70 ? full : s);
         var ph = Store.pct(head);
         var ty = y - 8;
-        if (stale) {
-            Store.drawClockIcon(dc, x + 8, ty, Store.COLOR_WARN);
-        } else {
-            dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x, ty, _smallFont, (head != null && head == w) ? "7d" : "5h", vc);
-        }
-        x += 25;
+        dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, ty, _smallFont, (head != null && head == w) ? "7d" : "5h", vc);
+        x += 26;
         var dim = stale || Store.isEst(head);
         var pt = Store.pctText(head);
-        dc.setColor(ph >= 70 ? Store.levelColor(ph, dim) : (dim ? Store.COLOR_TEXT2 : Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
+        dc.setColor(ph >= 70 ? Store.levelColor(ph, dim) : (dim ? Store.COLOR_LABEL : Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, ty, _pctFont, pt, vc);
-        // Jam reset (bukan hitung mundur), sama dengan watch face; tetap benar walau datanya lama.
-        var rt = Store.resetClock(head);
+        x += dc.getTextWidthInPixels(pt, _pctFont) + 7;
+        var rt = Store.resetShort(head);
         if (rt.length() > 0) {
-            x += dc.getTextWidthInPixels(pt, _pctFont) + 7;
             resetIcon(dc, x + 6, ty, Store.COLOR_TEXT2);
             dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x + 15, ty, _smallFont, rt, vc);
+            dc.drawText(x + 16, ty, _smallFont, rt, vc);
+            x += 16 + dc.getTextWidthInPixels(rt, _smallFont) + 7;
+        }
+        if (stale) {
+            Store.drawClockIcon(dc, x + 6, ty, Store.COLOR_WARN);
         }
     }
 
     //! Dua bar sisa di bawah angka: atas 5 jam, bawah mingguan (satu bar untuk akun yang cuma punya mingguan).
     private function bars(dc as Graphics.Dc, x as Number, y as Number, s as Array?, w as Array?, stale as Boolean, week as Boolean) as Void {
         if (week && Store.pct(s) < 0) {
-            bar(dc, x, y + 15, BAR_W, 6, Store.pct(w), stale || Store.isEst(w), false);
+            bar(dc, x, y + 15, BAR_W, 8, Store.pct(w), stale || Store.isEst(w), false);
             return;
         }
-        bar(dc, x, y + 12, BAR_W, 6, Store.pct(s), stale || Store.isEst(s), week);
-        bar(dc, x, y + 20, BAR_W, 4, Store.pct(w), stale || Store.isEst(w), false);
+        bar(dc, x, y + 11, BAR_W, 8, Store.pct(s), stale || Store.isEst(s), week);
+        bar(dc, x, y + 21, BAR_W, 6, Store.pct(w), stale || Store.isEst(w), false);
     }
 
     //! Bar tipis seperti baterai: jalur gelap (merah redup kalau habis) + isi sepanjang SISA kuota.

@@ -229,24 +229,13 @@ module Store {
         return (w != null && w[1] instanceof Number) ? w[1] as Number : 0;
     }
 
-    //! Sisa waktu reset versi ringkas untuk glance: "45m", "4h", "3d".
+    //! Sisa waktu reset versi ringkas untuk glance dan ringkasan app: "45m", "4h", "3d".
     function resetShort(w as Array?) as String {
         var left = resetAt(w) - Time.now().value();
         if (resetAt(w) <= 0 || left <= 0) {
             return "";
         }
         return shortDuration(left);
-    }
-
-    //! Kapan reset untuk glance: "12:23" kalau kurang dari 24 jam lagi, selebihnya nama hari.
-    function resetClock(w as Array?) as String {
-        var at = resetAt(w);
-        var left = at - Time.now().value();
-        if (at <= 0 || left <= 0) {
-            return "";
-        }
-        var i = Gregorian.info(new Time.Moment(at), Time.FORMAT_MEDIUM);
-        return left < 86400 ? i.hour.format("%02d") + ":" + i.min.format("%02d") : i.day_of_week as String;
     }
 
     //! Satu satuan saja, untuk slot sempit glance: "<1m", "45m", "4h", "3d".

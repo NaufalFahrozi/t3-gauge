@@ -30,23 +30,15 @@ RC_TTF = "RobotoCondensed%5Bwght%5D.ttf"
 
 DIGITS = "0123456789"
 ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "
-DATE_LETTERS = "".join(sorted(set("SUNMONTUEWEDTHUFRISAT" "JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC")))
 
 # Kolom kuota, sama di kedua watch face (face-shared/Column.mc): (nama resource, bobot, ukuran px, glyph).
 COLUMN_SPECS = [
-    ("quota", "Medium", 48, DIGITS + "-"),       # angka sisa
-    ("quota3", "Medium", 38, DIGITS),            # angka sisa 3 digit (100)
-    ("spent", "Medium", 30, DIGITS + ":"),       # kuota habis: jam reset jadi angka utama
-    ("reset", "Medium", 21, DIGITS + ":"),       # jam reset di bawah angka
-    ("tilde", "Medium", 24, "~"),                # tanda perkiraan
-    ("aod", "Regular", 32, DIGITS + "-~"),       # always-on: angka sisa
-    ("aodsmall", "Regular", 18, DIGITS + ":-"),  # always-on: jam reset, HR, baterai
-    ("vital", "Medium", 24, DIGITS + "-"),       # HR + baterai
+    ("num", "Medium", 30, DIGITS + "-"),        # angka sisa
+    ("small", "Regular", 18, DIGITS + "-"),     # HR + baterai
 ]
 # Roboto Condensed Medium: (nama resource, ukuran px, glyph).
 RC_SPECS = [
-    ("date", 21, DATE_LETTERS + DIGITS + " "),   # "THU 17" / "THU 17 DEC"
-    ("label", 17, ALNUM),                        # "7D 22", "EMPTY", "45M AGO", tag 4 karakter
+    ("label", 17, ALNUM + ":"),                  # jam reset, tanggal always-on, tag 4 karakter
 ]
 RC_WGHT = 500
 

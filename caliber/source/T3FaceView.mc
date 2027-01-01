@@ -7,12 +7,12 @@ import Toybox.Time.Gregorian;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-//! Watch face T3 Gauge Caliber: analog, dengan waktu reset kuota langsung di skala jam (docs/desain.md, v1.1).
+//! Watch face T3 Gauge Caliber: analog dengan dua subdial kuota (docs/desain.md, v1.1).
 //! Sudut "desain": 0 = jam 12, searah jarum jam.
 //!
-//! Tiap provider punya orbit tipis (kiri = luar, kanan = dalam): busurnya mulai di jarum jam dan berakhir di logo
-//! provider itu. Begitu jarum jam sampai di logo, kuotanya penuh lagi. Skala 12 jam cukup untuk sesi 5 jam; reset yang
-//! lebih jauh dari 12 jam nggak digambar karena posisinya akan menipu.
+//! Yang menonjol cuma jarum. Tiap subdial = cincin sisa kuota + satu angka kecil; jam reset baru muncul kalau sisanya
+//! <= 30%. Kedua subdial selalu di seberang jarum jam (pindah dua kali dalam 12 jam), jadi angkanya nggak pernah
+//! tertutup lama dan tata letaknya tetap bisa dihafal.
 //!
 //! Data: face-shared/FaceData.mc. Kolom angka: face-shared/Column.mc. Telemetri: face-shared/FaceLog.mc.
 //!
@@ -25,18 +25,18 @@ class T3FaceView extends WatchUi.WatchFace {
     const RH = 0xF2F2EE;    // rhodium
     const TC = 0xD97757;    // terakota
     const LV = [0x2EA066, 0xE5A23D, 0xE5484D];   // level ok / warn / crit
-    const DIM = [0x1D6642, 0x8C6120, 0xA83236];  // level redup (basi)
+    const DIM = [0x1A5638, 0x77521C, 0x8E2C30];  // level redup (basi)
 
-    // Tata letak (px). Tiap kolom kuota berada utuh di bawah poros, atau di atasnya kalau tempat itu tertimpa jarum.
-    // Baris = [jarak kolom dari sumbu tengah, tengah logo, baseline angka, baseline jam reset].
-    const LOW = [57, 211, 260, 284];
-    const HIGH = [73, 107, 155, 179];
-    const BOTH = [62, 112, 160, 184];   // dua-duanya di atas: tanggal + HR pindah ke bawah, kolom merapat ke tengah
-    const ORBIT = [151, 137];   // + 12 px latar logo = tetap di dalam INNER
+    // Tata letak (px). Subdial: SX = jarak pusatnya dari sumbu tengah, CY = pusat di bawah / di atas poros, lalu baris di
+    // dalamnya relatif ke pusat: tengah logo, baseline angka, baseline jam reset (di celah bawah cincin).
+    const SX = 64;
+    const CY = [240, 150];
+    const ROW = [-22, 15, 42];
+    const RING = 47;
+    const GAP = 42;         // setengah celah bawah cincin (derajat)
     const INNER = 163;      // semua di dalam jari-jari ini digambar ulang, di luarnya tick yang tetap
-    const Y_DATE = [92, 252];            // di atas / di bawah poros
-    const HR_DY = 31;
-    const Y_BATT = 314;
+    const Y_DATE = [100, 264];           // saat subdial di bawah / di atas poros
+    const Y_VITAL = 322;
     const HOUR_LEN = 95;
     const MIN_LEN = 168;
 
@@ -51,7 +51,6 @@ class T3FaceView extends WatchUi.WatchFace {
     var _mDeg as Float = 0.0;
     var _bars as Array< Array< Array<Graphics.Point2D> > >?;   // bentuk jarum jam dan menit detik ini
     var _h0 as Float = 0.0;
-    var _m0 as Float = 0.0;
 
     const FRAME_MS = 50;
     const FREE_MS = 15000;
@@ -65,7 +64,6 @@ class T3FaceView extends WatchUi.WatchFace {
     var _pay as String?;
     var _bat as Number = -1;
     var _hr as Number?;
-    var _hrY as Number = 0;         // baseline baris HR yang sedang tergambar
     var _key as String = "";        // isi dial di _buf
     var _age as Number = 0;         // umur data tertua yang sedang tampil basi (detik)
 
@@ -76,7 +74,6 @@ class T3FaceView extends WatchUi.WatchFace {
     var _trail as Array<Number>;
     var _t0 as Number = 0;          // System.getTimer() saat bangun
 
-    var _fDate as WatchUi.FontResource;
 
     function initialize() {
         WatchFace.initialize();
@@ -89,7 +86,6 @@ class T3FaceView extends WatchUi.WatchFace {
             var k = 100 * (TRAIL - i) / TRAIL;
             _trail.add(Ink.fade(TC, k * k / 100));
         }
-        _fDate = WatchUi.loadResource(Rez.Fonts.Date) as WatchUi.FontResource;
     }
 
     function onShow() as Void {
@@ -208,7 +204,6 @@ class T3FaceView extends WatchUi.WatchFace {
         _hDeg = Geo.hourDeg(h, mf);
         _mDeg = Geo.minDeg(mf);
         _h0 = Geo.hourDeg(h, m);
-        _m0 = Geo.minDeg(m);
         var sec = (h * 60 + m) * 60 + (s < 0 ? 0 : s);
 
         if (!_awake && System.getDeviceSettings().requiresBurnInProtection) {
@@ -280,8 +275,8 @@ class T3FaceView extends WatchUi.WatchFace {
         if (vit[0] != _hr) {
             _hr = vit[0];
             dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
-            dc.fillRectangle(C - 29, _hrY - 19, 62, 21);
-            drawHr(dc, _hr);
+            dc.fillRectangle(C - 66, Y_VITAL - 17, 132, 20);
+            _col.vitals(dc, C, Y_VITAL, _hr, _bat);
         }
     }
 
@@ -293,17 +288,17 @@ class T3FaceView extends WatchUi.WatchFace {
         var dow = info.day_of_week as Number;
         var day = info.day as Number;
         var s = _data.slots(now);
-        var txt = [FaceText.reset(s[0], now, sec, dow), FaceText.reset(s[1], now, sec, dow)];
+        var txt = [Column.resetText(s[0], FaceText.reset(s[0], now, sec, dow)), Column.resetText(s[1], FaceText.reset(s[1], now, sec, dow))];
         var same = s[0].fam == s[1].fam;
-        var at = places(same && (Column.weekText(s[0], txt[0][1]).length() > 0 || Column.weekText(s[1], txt[1][1]).length() > 0));
-        var yDate = at[0] == BOTH ? Y_DATE[1] : Y_DATE[0];
+        var up = subdialsUp();
+        var cy = CY[up ? 1 : 0];
+        var yDate = Y_DATE[up ? 1 : 0];
         _age = Dial.oldest(s);
 
-        // Busur orbit ikut jarum jam (0,5 derajat per menit): cukup maju tiap 2 menit, jadi kunci memakai menit / 2.
-        var key = day + "," + batt + "," + at[0][0] + "," + at[1][0] + FaceText.age(_age);
+        var key = day + "," + batt + "," + cy + FaceText.age(_age);
         for (var i = 0; i < 2; i++) {
             var q = s[i];
-            key += "|" + q.fam + q.tag + q.left + q.est + q.stale + q.week + txt[i] + (hasOrbit(q, now) ? sec / 120 : "");
+            key += "|" + q.fam + q.tag + q.left + q.est + q.stale + txt[i];
         }
         if (!all && key.equals(_key)) {
             return false;
@@ -314,44 +309,32 @@ class T3FaceView extends WatchUi.WatchFace {
             dc.fillCircle(C, C, INNER);
         }
         for (var i = 0; i < 2; i++) {
-            if (hasOrbit(s[i], now)) {
-                drawOrbit(dc, ORBIT[i], s[i], Dial.localMin(s[i].reset, now, sec));
-            }
-            var a = at[i];
-            _col.draw(dc, colX(i, a), a[1], a[2], a[3], s[i], txt[i][0], txt[i][1], same);
+            var x = C + (i == 0 ? -SX : SX);
+            drawRing(dc, x, cy, s[i]);
+            _col.draw(dc, x, cy + ROW[0], cy + ROW[1], cy + ROW[2], s[i], txt[i], same, false);
         }
         if (_age > 0) {
-            Ink.tracked(dc, C, yDate, _fDate, [FaceText.dow(dow) + " ", day.format("%d"), " " + FaceText.ageShort(_age)], [0x9CA0A6, RH, LV[1]], 1.0);
+            Ink.tracked(dc, C, yDate, _col.fLabel, [FaceText.dow(dow) + " ", day.format("%d"), " " + FaceText.ageShort(_age)], [0x8E9298, 0xDCDCD8, LV[1]], 1.0);
         } else {
-            Ink.tracked(dc, C, yDate, _fDate, [FaceText.dow(dow) + " ", day.format("%d")], [0x9CA0A6, RH], 1.0);
+            Ink.tracked(dc, C, yDate, _col.fLabel, [FaceText.dow(dow) + " ", day.format("%d")], [0x8E9298, 0xDCDCD8], 1.0);
         }
-        _hrY = yDate + HR_DY;
-        drawHr(dc, hr);
-        drawBattery(dc, batt);
+        _col.vitals(dc, C, Y_VITAL, hr, batt);
         return true;
     }
 
-    static function hasOrbit(s as Slot, now as Number) as Boolean {
-        return s.reset > 0 && s.left < 100 && s.reset - now < 43200;
-    }
-
-    //! Busur dari jarum jam ke jam reset, berakhir di logo provider. min = menit lokal reset.
-    function drawOrbit(dc as Graphics.Dc, r as Number, s as Slot, min as Number) as Void {
-        var end = (min % 720) / 2.0;
-        var span = end - _h0;
-        while (span < 0) {
-            span += 360.0;
+    //! Cincin sisa kuota: jalur penuh + isi warna level dari kiri bawah searah jarum jam.
+    function drawRing(dc as Graphics.Dc, x as Number, y as Number, s as Slot) as Void {
+        var from = 180.0 + GAP;
+        var span = 360.0 - 2 * GAP;
+        dc.setPenWidth(3);
+        dc.setColor(s.spent() ? 0x4A1719 : 0x26282A, Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(x, y, RING, Graphics.ARC_CLOCKWISE, Ink.ciqF(from), Ink.ciqF(from + span));
+        if (s.left > 0) {
+            dc.setColor((s.stale || s.est ? DIM : LV)[Dial.level(s.left)], Graphics.COLOR_TRANSPARENT);
+            // Di bawah ~2 derajat drawArc bisa menggambar lingkaran penuh.
+            var sweep = span * s.left / 100.0;
+            dc.drawArc(x, y, RING, Graphics.ARC_CLOCKWISE, Ink.ciqF(from), Ink.ciqF(from + (sweep < 3 ? 3.0 : sweep)));
         }
-        // Di bawah ~2 derajat drawArc bisa menggambar lingkaran penuh.
-        if (span > 2) {
-            dc.setPenWidth(3);
-            dc.setColor(s.stale ? DIM[Dial.level(s.left)] : LV[Dial.level(s.left)], Graphics.COLOR_TRANSPARENT);
-            dc.drawArc(C, C, r, Graphics.ARC_CLOCKWISE, Ink.ciqF(_h0), Ink.ciqF(end));
-        }
-        var p = Geo.pt(C, C, r, end);
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(p[0], p[1], 12);
-        dc.drawBitmap(p[0] - 9, p[1] - 9, _col.logo(s.fam, false));
     }
 
     function drawTicks(dc as Graphics.Dc) as Void {
@@ -370,24 +353,6 @@ class T3FaceView extends WatchUi.WatchFace {
         }
         dc.fillPolygon(Ink.rect(C, C, -2.2, 164, 184, 1.5));
         dc.fillPolygon(Ink.rect(C, C, 2.2, 164, 184, 1.5));
-    }
-
-    function drawHr(dc as Graphics.Dc, hr as Number?) as Void {
-        var hv = FaceText.vital(hr);
-        var w = dc.getTextWidthInPixels(hv, _col.fVital);
-        var x = C - (w + 19) / 2;
-        Column.heart(dc, x, _hrY, hr == null ? 0x3A3A3A : TC);
-        dc.setColor(hr == null ? 0x555555 : ((hr as Number) >= 145 ? TC : 0xDCDBD6), Graphics.COLOR_TRANSPARENT);
-        Ink.textB(dc, x + 19, _hrY, _col.fVital, hv, Graphics.TEXT_JUSTIFY_LEFT);
-    }
-
-    function drawBattery(dc as Graphics.Dc, v as Number) as Void {
-        var bc = FaceText.battColor(v);
-        var t = v.format("%d");
-        var x = C - (dc.getTextWidthInPixels(t, _col.fVital) + 27) / 2;
-        Column.battery(dc, x, Y_BATT, v, bc >= 0 ? bc : 0x8A8E94);
-        dc.setColor(bc >= 0 ? bc : 0xDCDBD6, Graphics.COLOR_TRANSPARENT);
-        Ink.textB(dc, x + 27, Y_BATT, _col.fVital, t, Graphics.TEXT_JUSTIFY_LEFT);
     }
 
     //! Jarum blok: halo hitam 3 px, ujung menit 10 px terakota. Pangkalnya berhenti di poros cincin, tanpa buntut.
@@ -455,15 +420,14 @@ class T3FaceView extends WatchUi.WatchFace {
             as Array< Array<Graphics.Point2D> >;
     }
 
-    //! Always-on (AMOLED, requiresBurnInProtection): jarum kerangka, angka, jam reset, hari, HR, baterai. Sedikit piksel
-    //! menyala, semua digeser tiap menit.
+    //! Always-on (AMOLED, requiresBurnInProtection): jarum kerangka, tanggal, dan angka kuota. Sedikit piksel menyala,
+    //! semua digeser tiap menit.
     function drawAod(dc as Graphics.Dc, m as Number, sec as Number) as Void {
         var nowM = Time.now();
         var now = nowM.value();
         var info = Gregorian.info(nowM, Time.FORMAT_SHORT);
         var dow = info.day_of_week as Number;
         var s = _data.slots(now);
-        var vit = _data.vitals();
         var off = Shift.offset(m);
         var cx = C + off[0];
         var cy = C + off[1];
@@ -477,22 +441,14 @@ class T3FaceView extends WatchUi.WatchFace {
         dc.fillPolygon(Ink.rect(cx, cy, 2.2, 173, 182, 0.75));
 
         var same = s[0].fam == s[1].fam;
-        var at = places(false);
-        var yDate = (at[0] == BOTH ? Y_DATE[1] : Y_DATE[0]) + dy;
-        var yHr = yDate + HR_DY - 3;
+        var up = subdialsUp();
+        var y = CY[up ? 1 : 0] + dy;
+        var yDate = Y_DATE[up ? 1 : 0] + dy;
         for (var i = 0; i < 2; i++) {
-            var a = at[i];
-            _col.drawAod(dc, colX(i, a) + off[0], a[1] + dy, a[2] + dy, a[3] + dy, s[i], FaceText.reset(s[i], now, sec, dow)[0], same);
+            var x = cx + (i == 0 ? -SX : SX);
+            _col.draw(dc, x, y + ROW[0], y + ROW[1], y + ROW[2], s[i], Column.resetText(s[i], FaceText.reset(s[i], now, sec, dow)), same, true);
         }
-        _col.label(dc, cx, yDate, FaceText.dow(dow) + " " + (info.day as Number).format("%d"), 0x82868C);
-        dc.setColor(0x7A7A76, Graphics.COLOR_TRANSPARENT);
-        var hv = FaceText.vital(vit[0]);
-        var hw = dc.getTextWidthInPixels(hv, _col.fAodSmall) + 17;
-        Column.heart(dc, cx - hw / 2, yHr, 0x5E3426);
-        dc.setColor(0x7A7A76, Graphics.COLOR_TRANSPARENT);
-        Ink.textB(dc, cx - hw / 2 + 17, yHr, _col.fAodSmall, hv, Graphics.TEXT_JUSTIFY_LEFT);
-        dc.setColor(vit[1] <= 20 ? 0x8C6120 : 0x7A7A76, Graphics.COLOR_TRANSPARENT);
-        Ink.textB(dc, cx, Y_BATT + dy, _col.fAodSmall, vit[1].format("%d"), Graphics.TEXT_JUSTIFY_CENTER);
+        _col.label(dc, cx, yDate, FaceText.dow(dow) + " " + (info.day as Number).format("%d"), 0x7A7E84);
 
         aodHand(dc, cx, cy, _hDeg, HOUR_LEN, 3.25);
         aodHand(dc, cx, cy, _mDeg, MIN_LEN, 2.0);
@@ -510,35 +466,9 @@ class T3FaceView extends WatchUi.WatchFace {
         dc.fillPolygon(Ink.rect(cx, cy, deg, 14.75, len - 0.75, hw - 0.75));
     }
 
-    //! Tempat kedua kolom menit ini: LOW, kecuali jarum lebih banyak menutupi yang di bawah. together = keterangan di
-    //! samping logo sedang lebar, jadi dua kolom harus di sisi yang sama supaya nggak berebut tempat dengan tanggal.
-    function places(together as Boolean) as Array< Array<Number> > {
-        var lo = [cover(0, LOW), cover(1, LOW)];
-        var up = [lo[0] > cover(0, HIGH), lo[1] > cover(1, HIGH)];
-        if (together && up[0] != up[1]) {
-            up[0] = lo[0] + lo[1] > cover(0, BOTH) + cover(1, BOTH);
-            up[1] = up[0];
-        }
-        if (up[0] && up[1]) {
-            return [BOTH, BOTH] as Array< Array<Number> >;
-        }
-        return [up[0] ? HIGH : LOW, up[1] ? HIGH : LOW] as Array< Array<Number> >;
-    }
-
-    static function colX(i as Number, a as Array<Number>) as Number {
-        return i == 0 ? 195 - a[0] : 195 + a[0];
-    }
-
-    //! Seberapa penting yang tertutup jarum: angka 3, jam reset 2, logo 1; jarum jam dihitung dobel karena menutupi
-    //! lebih dari satu jam.
-    function cover(i as Number, a as Array<Number>) as Number {
-        var x = colX(i, a);
-        return 3 * hands(x, a[2] - 35, a[2], 30) + 2 * hands(x, a[3] - 16, a[3], 41) + hands(x, a[1] - 9, a[1] + 9, 12);
-    }
-
-    function hands(x as Number, top as Number, bottom as Number, halfW as Number) as Number {
-        return (Geo.handHits(_h0, HOUR_LEN, x, top, bottom, halfW) ? 2 : 0)
-            + ((Geo.handHits(_m0, MIN_LEN, x, top, bottom, halfW) || Geo.handHits(_m0 + 6.0, MIN_LEN, x, top, bottom, halfW)) ? 1 : 0);
+    //! Subdial di atas poros? Selama jarum jam menunjuk ke bawah (03:30 sampai 08:30).
+    function subdialsUp() as Boolean {
+        return _h0 >= 105 && _h0 < 255;
     }
 }
 
