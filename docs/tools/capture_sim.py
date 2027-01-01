@@ -125,10 +125,10 @@ def prepare_variant(name: str, *, remove_glance: bool = False, page: int = 0,
     view_mc = src_dir / "T3GaugeView.mc"
     vtxt = view_mc.read_text(encoding="utf-8")
     if page != 0:
-        vtxt = vtxt.replace(
-            "private var _page as Number = 0;",
-            f"private var _page as Number = {page};",
-        )
+        # Without data there is only the summary page, so jump once the first snapshot is in.
+        first = "        Publish.update();\n        reload();\n        WatchUi.requestUpdate();"
+        assert vtxt.count(first) == 1
+        vtxt = vtxt.replace(first, first.replace("reload();", f"reload();\n        _page = {page};"))
     if open_settings or open_picker:
         vtxt = vtxt.replace(
             "private var _page as Number = 0;",

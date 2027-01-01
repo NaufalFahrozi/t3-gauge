@@ -32,6 +32,9 @@ describe('battery sample encoding', () => {
     const withMode: BatterySample = { ...sample, dm: 1 };
     assert.equal(encodeBatterySample(withMode), `${BASE}:98:b:1`);
     assert.deepEqual(decodeBatterySample(`${BASE}:98:b:1`), withMode);
+    for (const extra of [{ dm: 2, ch: 1 }, { ch: 0 }]) {
+      assert.deepEqual(decodeBatterySample(encodeBatterySample({ ...sample, ...extra })), { ...sample, ...extra });
+    }
     for (const bad of [null, 5, '', 'x', `${BASE}:101:b`, `${BASE}:5:z`, `0:5:b`, `${BASE}:5`, `${BASE}:5:b:9`, `${BASE}:5:b:3`, `${BASE}:5:b:`]) {
       assert.equal(decodeBatterySample(bad), null, String(bad));
     }
@@ -96,6 +99,8 @@ describe('computeDrain', () => {
     assert.equal(day.pctPerDay, 24);
     assert.equal(computeDrain([s(0, 90)], BASE, 86400).pctPerDay, null);
     assert.equal(computeDrain([], BASE, 86400).pctPerDay, null);
+    // Full and still on the charger: not a zero-drain hour.
+    assert.equal(computeDrain([{ ...s(0, 100), ch: 1 }, { ...s(1, 100), ch: 1 }], BASE + H, 86400).pctPerDay, null);
     assert.equal(computeDrain([s(0, 50), s(1, 60)], BASE + H, 86400).pctPerDay, null);
   });
 });

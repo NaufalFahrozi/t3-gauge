@@ -9,9 +9,12 @@ import {
   MAX_DIAG_ENTRIES,
   parseDiagHeader,
   summarizeDiags,
+  type DiagPayload,
 } from './diag.ts';
+import { syncSettings, type SettingsStore, type WatchSettings } from './settings.ts';
 import {
   getDefaultDiagStore,
+  getDefaultSettingsStore,
   getDefaultStore,
   type DiagStore,
   type UsageStore,
@@ -25,6 +28,7 @@ import {
 export interface HandlerDeps {
   store?: UsageStore;
   diagStore?: DiagStore;
+  settingsStore?: SettingsStore;
   env?: Record<string, string | undefined>;
   nowSec?: () => number;
   /** Max ms GET /api/usage waits for the piggybacked diag write (default 250). */
@@ -32,6 +36,8 @@ export interface HandlerDeps {
 }
 
 const DEFAULT_DIAG_WAIT_MS = 250;
+/** A watch that lost its settings waits longer, once: without the answer it would only ask again. */
+const SETTINGS_WAIT_MS = 2000;
 
 const BASE_HEADERS = {
   'content-type': 'application/json',
@@ -55,10 +61,10 @@ function defaultNowSec(): number {
 }
 
 type ResolvedDeps = Required<Pick<HandlerDeps, 'env' | 'nowSec' | 'diagWaitMs'>> &
-  Pick<HandlerDeps, 'store' | 'diagStore'>;
+  Pick<HandlerDeps, 'store' | 'diagStore' | 'settingsStore'>;
 
 /** Waits for `promise` at most `ms` milliseconds so a slow diag write never stalls the watch. */
-function waitBounded(promise: Promise<void>, ms: number): Promise<void> {
+function waitBounded(promise: Promise<unknown>, ms: number): Promise<void> {
   if (ms <= 0) return Promise.resolve();
   return new Promise((resolve) => {
     let settled = false;
@@ -85,15 +91,7 @@ function waitBounded(promise: Promise<void>, ms: number): Promise<void> {
  * header is ignored silently and a storage failure is only logged, so the
  * usage read is never affected.
  */
-async function recordDiag(request: Request, deps: ResolvedDeps): Promise<void> {
-  let payload;
-  try {
-    payload = parseDiagHeader(request.headers.get(DIAG_HEADER));
-  } catch {
-    return;
-  }
-  if (!payload) return;
-
+async function recordDiag(payload: DiagPayload, deps: ResolvedDeps): Promise<void> {
   try {
     const diagStore = deps.diagStore ?? getDefaultDiagStore();
     await diagStore.pushDiag({ ...payload, rx: deps.nowSec() });
@@ -102,6 +100,17 @@ async function recordDiag(request: Request, deps: ResolvedDeps): Promise<void> {
       '[api/usage] failed to store diag:',
       err instanceof Error ? err.message : 'unknown error',
     );
+  }
+}
+
+/** Settings backup for this request (see settings.ts); null when nothing was asked or storage failed. */
+async function recordSettings(payload: DiagPayload, deps: ResolvedDeps): Promise<WatchSettings | { ct: 0 } | null> {
+  if (payload.uv === undefined && payload.ct === undefined) return null;
+  try {
+    return await syncSettings(payload, deps.nowSec(), deps.settingsStore ?? getDefaultSettingsStore());
+  } catch (err) {
+    console.error('[api/usage] failed to sync settings:', err instanceof Error ? err.message : 'unknown error');
+    return null;
   }
 }
 
@@ -122,7 +131,11 @@ async function handleGet(
 
   // Runs alongside the snapshot read; bounded so a slow Redis write never stalls the watch,
   // and never awaited if the snapshot read itself fails.
-  const diagDone = recordDiag(request, deps);
+  const diag = parseDiagHeader(request.headers.get(DIAG_HEADER));
+  let cfg: WatchSettings | { ct: 0 } | null = null;
+  const diagDone = diag
+    ? Promise.all([recordDiag(diag, deps), recordSettings(diag, deps).then((c) => { cfg = c; })])
+    : Promise.resolve();
 
   let record;
   try {
@@ -135,7 +148,7 @@ async function handleGet(
     );
     return jsonResponse({ error: 'storage_error' }, 500);
   }
-  await waitBounded(diagDone, deps.diagWaitMs);
+  await waitBounded(diagDone, diag?.ct === 0 ? SETTINGS_WAIT_MS : deps.diagWaitMs);
 
   if (!record) {
     return jsonResponse({ error: 'no_snapshot' }, 404);
@@ -149,6 +162,7 @@ async function handleGet(
       ...record.data,
       rx: record.rx,
       age,
+      ...(cfg ? { cfg } : {}),
     },
     200,
     { 'x-snapshot-age': String(age) },
@@ -206,6 +220,7 @@ export async function handleUsageRequest(
   const resolved: ResolvedDeps = {
     store: deps.store,
     diagStore: deps.diagStore,
+    settingsStore: deps.settingsStore,
     env: deps.env ?? process.env,
     nowSec: deps.nowSec ?? defaultNowSec,
     diagWaitMs: deps.diagWaitMs ?? DEFAULT_DIAG_WAIT_MS,
@@ -314,20 +329,31 @@ async function handleDiagGet(
     }
   })();
 
+  const settingsPromise = (async () => {
+    try {
+      const store = deps.settingsStore ?? getDefaultSettingsStore();
+      const [backup, changes] = await Promise.all([store.get(), store.changes()]);
+      return { backup, changes };
+    } catch (err) {
+      console.error('[api/diag] failed to read settings:', err instanceof Error ? err.message : 'unknown error');
+      return null;
+    }
+  })();
+
   let entries;
   try {
     if (!diagStore) throw new Error('diag store unavailable');
     // Summary always covers everything kept (up to 200); events are sliced.
     entries = await diagStore.getDiags(MAX_DIAG_ENTRIES);
   } catch (err) {
-    await Promise.all([snapshotPromise, batteryPromise]);
+    await Promise.all([snapshotPromise, batteryPromise, settingsPromise]);
     console.error(
       '[api/diag] failed to read diags:',
       err instanceof Error ? err.message : 'unknown error',
     );
     return jsonResponse({ error: 'storage_error' }, 500);
   }
-  const [snapshot, batteryHistory] = await Promise.all([snapshotPromise, batteryPromise]);
+  const [snapshot, batteryHistory, settings] = await Promise.all([snapshotPromise, batteryPromise, settingsPromise]);
 
   const latest = entries[0] ?? null;
   return jsonResponse(
@@ -341,6 +367,7 @@ async function handleDiagGet(
         count: entries.length,
         summary: summarizeDiags(entries),
         batteryHistory,
+        settings,
         events: entries.slice(0, limit),
       },
     },
@@ -355,6 +382,7 @@ export async function handleDiagRequest(
   const resolved: ResolvedDeps = {
     store: deps.store,
     diagStore: deps.diagStore,
+    settingsStore: deps.settingsStore,
     env: deps.env ?? process.env,
     nowSec: deps.nowSec ?? defaultNowSec,
     diagWaitMs: deps.diagWaitMs ?? DEFAULT_DIAG_WAIT_MS,

@@ -11,17 +11,12 @@ import Toybox.WatchUi;
 module Prefs {
     const LEVELS = [80, 90, 95];
 
-    //! Notifikasi nyala? Default dari build (Config.NOTIFY, NOTIFY=0 di watch/.env mematikan).
     function alertsOn() as Boolean {
-        var v = Application.Storage.getValue("nOn");
-        return (v instanceof Boolean) ? v as Boolean : Config.NOTIFY;
+        return Diag.alertsOn();
     }
 
-    //! Ambang persen TERPAKAI sesi 5 jam untuk notifikasi peringatan (default 90). Disimpan sebagai
-    //! persen terpakai (kompatibel dengan setelan versi lama); menu menampilkannya sebagai sisa.
     function alertAt() as Number {
-        var v = Application.Storage.getValue("nAt");
-        return (v instanceof Number && (v as Number) >= 50 && (v as Number) <= 100) ? v as Number : 90;
+        return Diag.alertAt();
     }
 }
 
@@ -85,6 +80,7 @@ class SettingsDelegate extends WatchUi.Menu2InputDelegate {
             } else if (id == :alerts && item instanceof WatchUi.ToggleMenuItem) {
                 var on = (item as WatchUi.ToggleMenuItem).isEnabled();
                 Application.Storage.setValue("nOn", on);
+                Cfg.touch();
                 if (!on) {
                     // Hapus jejak alert lama supaya saat Alerts dinyalakan lagi nanti nggak langsung
                     // memicu notifikasi "5h reset" basi dari sesi lama.
@@ -104,6 +100,7 @@ class SettingsDelegate extends WatchUi.Menu2InputDelegate {
                     }
                 }
                 Application.Storage.setValue("nAt", next);
+                Cfg.touch();
                 item.setSubLabel(SettingsMenu.atText(next));
                 WatchUi.requestUpdate();
             }

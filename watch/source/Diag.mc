@@ -42,7 +42,7 @@ import Toybox.Time;
 //! kalau file itu sudah dibuat (SDK docs Core_Topics/Debugging; `node watch/logs.mjs --enable`).
 (:background :glance)
 module Diag {
-    const APP_VERSION = "1.0.1";
+    const APP_VERSION = "1.1.0";
     const MAX_EV = 16;
     const MAX_EC = 10;
     //! Anggaran header X-T3G-Diag (server menolak > 256 byte; sisa 16 byte untuk jaga-jaga).
@@ -162,8 +162,8 @@ module Diag {
     //! inversi prioritas; pasangan nggak pernah dipotong di tengah. Satu-satunya yang bisa menyusut
     //! adalah `ec` (3 -> 2 -> 1 kode). Field latency/peak memory/counter opsional hanya dikirim kalau
     //! > 0; baterai dan jam jam tangan dibaca live.
-    //! Urutan: identitas & counter fetch, jam (wt), error terakhir, baterai/mode layar/RAM, notifikasi terakhir,
-    //! latency, peak RAM, jumlah notifikasi, setelan alert, skip BLE, counter UI, histogram error,
+    //! Urutan: identitas & counter fetch, setelan (Cfg), jam (wt), error terakhir, baterai/charging/mode layar/RAM,
+    //! notifikasi terakhir, latency, peak RAM, jumlah notifikasi, skip BLE, counter UI, histogram error,
     //! firmware. Firmware jarang berubah, jadi cuma "naik kelas" (sebelum counter UI) tiap request ke-12
     //! (termasuk yang pertama); selebihnya paling akhir.
     function headerValue(src as String) as String {
@@ -176,11 +176,13 @@ module Diag {
             var er = num(d, "er");
             s = addPart(s, ";ver=" + APP_VERSION);
             s = addPart(s, ";ok=" + ok + ";er=" + er);
+            var resend = (ok + er) % 12 == 0;
+            s = addPart(s, ";al=" + (alertsOn() ? 1 : 0) + ";at=" + alertAt() + Cfg.parts(ok + er > 0, resend));
             s = addPart(s, ";wt=" + Time.now().value());
             if (d.get("le") instanceof Number) {
                 s = addPart(s, ";le=" + num(d, "le") + ";let=" + num(d, "let"));
             }
-            s = addPart(s, ";bat=" + clampBat(st.battery));
+            s = addPart(s, ";bat=" + clampBat(st.battery) + ";ch=" + (st.charging ? 1 : 0));
             var dm = displayMode();
             if (dm >= 0) { s = addPart(s, ";dm=" + dm); }
             if (st.usedMemory > 0) { s = addPart(s, ";mem=" + st.usedMemory); }
@@ -194,18 +196,16 @@ module Diag {
             s = addNum(s, d, "mg");
             s = addNum(s, d, "ma");
             s = addPart(s, ";nf=" + num(d, "nf"));
-            s = addPart(s, ";al=" + (alertsOn() ? 1 : 0) + ";at=" + alertAt());
             s = addNum(s, d, "bs");
             var fw = firmware();
-            var fwFirst = (ok + er) % 12 == 0;
-            if (fwFirst) {
+            if (resend) {
                 s = addPart(s, fw);
             }
             s = addPart(s, uiParts());
             if (!_full) {
                 s = s + topErrors(d, MAX_HDR - s.length());
             }
-            if (!fwFirst) {
+            if (!resend) {
                 s = addPart(s, fw);
             }
         } catch (e) {
@@ -292,16 +292,17 @@ module Diag {
         return out;
     }
 
-    //! Setelan notifikasi aktif (sama dengan Prefs.alertsOn/alertAt, yang cuma dimuat di background;
-    //! dibaca langsung di sini supaya glance nggak perlu memuat Prefs).
+    //! Notifikasi nyala? Default dari build (Config.NOTIFY, NOTIFY=0 di watch/.env mematikan).
     function alertsOn() as Boolean {
         var v = Application.Storage.getValue("nOn");
         return (v instanceof Boolean) ? v as Boolean : Config.NOTIFY;
     }
 
+    //! Ambang persen TERPAKAI untuk notifikasi peringatan. Bawaan 80 (sisa 20%): dari sisa 10% ke habis biasanya
+    //! cuma ±15 menit, terlalu mepet untuk berbuat sesuatu. Menu menampilkannya sebagai sisa.
     function alertAt() as Number {
         var v = Application.Storage.getValue("nAt");
-        return (v instanceof Number && (v as Number) >= 50 && (v as Number) <= 100) ? v as Number : 90;
+        return (v instanceof Number && (v as Number) >= 50 && (v as Number) <= 100) ? v as Number : 80;
     }
 
     function addNum(base as String, d as Dictionary, k as String) as String {

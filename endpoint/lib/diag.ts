@@ -7,6 +7,7 @@
  * `bs` (BLE skips), `al`/`at` (alert settings), `pv`/`ux` (UI counters),
  * `ec` (top error codes), `fw`/`cq` (firmware / Connect IQ version).
  * Since watch 1.0.1 also: `dm` (display mode).
+ * Since watch 1.1.0 also: `ch` (charging), `uv` (previous app version, once after an update), `ct`/`sl` (settings, see settings.ts).
  *
  * Parsing is strict and never throws: a header without `v=1`, with non-ASCII
  * bytes, or over the size cap is dropped whole; unknown keys and invalid values
@@ -37,6 +38,14 @@ export interface DiagFields {
   bat?: number;
   /** Display mode when the header was built: 0 awake, 1 always-on / low power, 2 off (`System.getDisplayMode`). */
   dm?: number;
+  /** On the charger (1) or not (0). */
+  ch?: number;
+  /** App version before this one; `old` = before 1.1.0, `none` = first run or Storage lost. */
+  uv?: string;
+  /** When the settings were last changed on the watch (Unix sec); 0 = the watch has none and asks for the backup. */
+  ct?: number;
+  /** Provider instance ids `left,right`; empty = automatic. */
+  sl?: string;
   /** Notifications shown. */
   nf?: number;
   /** Last error code (0 = UNKNOWN_ERROR if `let` is set, otherwise none) and when it happened (Unix sec). */
@@ -100,6 +109,10 @@ const FIELD_SPECS: Readonly<Record<keyof DiagFields, FieldSpec>> = {
   nf: COUNTER,
   bat: { kind: 'int', min: 0, max: 100 },
   dm: { kind: 'int', min: 0, max: 2 },
+  ch: { kind: 'int', min: 0, max: 1 },
+  uv: { kind: 'str', pattern: /^(?:old|none|\d[0-9A-Za-z._-]{0,15})$/ },
+  ct: { kind: 'int', min: 0, max: 9_999_999_999 },
+  sl: { kind: 'str', pattern: /^[\x21-\x2b\x2d-\x3a\x3c-\x7e]{0,32},[\x21-\x2b\x2d-\x3a\x3c-\x7e]{0,32}$/ },
   le: { kind: 'int', min: -99999, max: 99999 },
   let: UNIX_SEC,
   ver: { kind: 'str', pattern: /^[0-9A-Za-z._-]{1,16}$/ },

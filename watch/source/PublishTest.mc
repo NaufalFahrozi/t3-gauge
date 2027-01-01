@@ -37,6 +37,23 @@ function test_slots_resolve_pair(logger as Logger) as Boolean {
         && Slots.idOf(pMissing[0]).equals("claudeAgent") && Slots.idOf(pMissing[1]).equals("antigravity");
 }
 
+//! Provider tanpa angka kuota (kredit API, belum terbaca) nggak jadi halaman dan nggak mengambil slot; yang punya satu
+//! window saja tetap ada. Semua kosong = daftar kosong, bukan halaman "No data".
+(:test)
+function test_slots_without_quota(logger as Logger) as Boolean {
+    var credit = { "i" => "opencode", "d" => "o", "n" => "NATE", "k" => 1000 };
+    var unread = { "i" => "x", "d" => "x", "n" => "X", "k" => 0, "s" => [-1, 0], "w" => [-1, 0] };
+    var weekly = { "i" => "antigravity", "d" => "g", "n" => "COLE", "k" => 1000, "w" => [43, 9000] };
+    var claude = { "i" => "claudeAgent", "d" => "c", "n" => "DINK", "k" => 0, "s" => [10, 0] };
+    var mixed = { "v" => 1, "t" => 1000, "p" => [credit, weekly, unread, claude] };
+    var none = { "v" => 1, "t" => 1000, "p" => [credit, unread] };
+    var all = Slots.list(mixed);
+    var pair = Slots.resolvePair(none);
+    return all.size() == 2 && Slots.idOf(all[0]).equals("antigravity") && Slots.idOf(all[1]).equals("claudeAgent")
+        && Slots.indexOfSlot(mixed, 0) == 0 && Slots.indexOfSlot(mixed, 1) == 1 && Slots.indexOfSlot(none, 0) == -1
+        && Slots.list(none).size() == 0 && pair[0] == null && pair[1] == null;
+}
+
 //! Basi per provider: Claude dicek barusan (t ikut segar), Gemini terakhir dicek 40 menit lalu -> Gemini
 //! null walau t global segar; reset Gemini yang sudah lewat tetap 100 (perkiraan pasti benar).
 (:test)

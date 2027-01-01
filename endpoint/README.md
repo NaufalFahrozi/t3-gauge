@@ -138,6 +138,10 @@ Header jam yang masih baru jauh lebih pendek (~120–180 byte) dan memuat semua 
 | `nf` | int 0..1e9 | jumlah notifikasi |
 | `bat` | int 0..100 | baterai (%) |
 | `dm` | int 0..2 | mode layar saat header dibuat: 0 menyala penuh, 1 always-on, 2 mati (*1.0.1+*) |
+| `ch` | `0` / `1` | sedang dicas *(1.1.0+)* |
+| `uv` | versi, `old`, `none` | versi app sebelum ini, dikirim sampai sukses sekali setelah update (`old` = sebelum 1.1.0, `none` = pasang baru atau Storage hilang) *(1.1.0+)* |
+| `ct` | int ≥ 0 | kapan setelan terakhir diubah; `0` = jam nggak punya setelan dan minta cadangan (bagian 3c) *(1.1.0+)* |
+| `sl` | `kiri,kanan` | instance id pilihan slot, kosong = otomatis *(1.1.0+)* |
 | `le` | int -99999..99999 | kode error terakhir (`0` = `UNKNOWN_ERROR` bila disertai `let`, lainnya dianggap kosong) |
 | `let` | int > 0 | waktu error terakhir (Unix detik) |
 | `ver` | `[0-9A-Za-z._-]{1,16}` | versi app |
@@ -161,16 +165,25 @@ Header jam yang masih baru jauh lebih pendek (~120–180 byte) dan memuat semua 
 
 Tujuan: angka objektif pemakaian baterai per hari supaya optimasi jam bisa diukur sebelum/sesudah.
 
-- **Penyimpanan:** satu hash Redis `t3-gauge:diag:battery` (ganti lewat env `BATTERY_STORAGE_KEY`) yang dipakai sebagai ring buffer 336 slot (14 hari x 24 jam). Field = `floor(rx / 3600) % 336`, nilai = `rx:bat:src[:dm]` (mis. `1797252120:98:b:1`; `src` `-` kalau header nggak menyebutnya, `:dm` cuma kalau header memuat mode layar). Request berikutnya di jam yang sama menimpa slot itu (sampel terakhir menang), dan slot milik 14 hari lalu tertimpa slot yang sama hari ini, jadi hash nggak pernah lebih dari 336 field (~9 KB) dan nggak butuh `LTRIM`/`HDEL`/`EXPIRE`. Waktu sampel = waktu terima server (`rx`), bukan jam jam tangan.
+- **Penyimpanan:** satu hash Redis `t3-gauge:diag:battery` (ganti lewat env `BATTERY_STORAGE_KEY`) yang dipakai sebagai ring buffer 336 slot (14 hari x 24 jam). Field = `floor(rx / 3600) % 336`, nilai = `rx:bat:src[:dm[:ch]]` (mis. `1797252120:98:b:1:0`; `src` `-` kalau header nggak menyebutnya, `:dm` cuma kalau header memuat mode layar). Request berikutnya di jam yang sama menimpa slot itu (sampel terakhir menang), dan slot milik 14 hari lalu tertimpa slot yang sama hari ini, jadi hash nggak pernah lebih dari 336 field (~9 KB) dan nggak butuh `LTRIM`/`HDEL`/`EXPIRE`. Waktu sampel = waktu terima server (`rx`), bukan jam jam tangan.
 - **Biaya:** `HSET` ikut pipeline `LPUSH`/`LTRIM` yang sudah ada (tetap 1 HTTP round trip). Dedupe di memori instance: `HSET` dilewati kalau (jam, `bat`) sama dengan yang terakhir ditulis. Biasanya ~1–2 command per jam (~1,5–3 ribu/bulan); batas atas kalau semua `GET` menulis ~13 ribu/bulan. Dedupe itu best effort per instance (instance dingin menulis ulang sekali), nggak memengaruhi kebenaran data selain kemungkinan selisih 1% di jam yang sama.
 - **Laju pengurasan** (`GET /api/diag` -> `watch.batteryHistory.drain.h24` dan `.d7`, jendela 24 jam dan 7 hari mundur dari sekarang). Sampel diurutkan, lalu tiap pasangan berurutan (a, b) diperlakukan begini:
-  - `b.bat > a.bat` = cas, pasangan **dibuang** dan waktunya dihitung ke `excluded.chargingHours`;
+  - `b.bat > a.bat`, atau dua-duanya `ch=1` = cas, pasangan **dibuang** dan waktunya dihitung ke `excluded.chargingHours`;
   - jarak waktu > 3 jam = jam jauh dari HP atau mati, bisa menyembunyikan sesi cas, pasangan **dibuang** dan waktunya dihitung ke `excluded.gapHours`;
   - selain itu: `turun = a.bat - b.bat` selama `dt` detik (bat sama = turun 0).
   - `pctPerDay = jumlah(turun) / jumlah(dt) x 86400`, satu desimal. `dataHours` = jumlah `dt` yang dipakai, `pairs` = jumlah pasangan. `null` kalau belum ada pasangan yang bisa dipakai.
   - Keterbatasan: baterai dalam bilangan bulat (selisih beruntun saling menghapus kecuali di ujung segmen, jadi galat ~±1% per segmen tanpa cas), dan saat jam di charger penuh (100% terus) waktunya dihitung sebagai turun 0 sehingga laju sedikit terlalu rendah. Bandingkan dua kondisi lewat `dataHours` yang cukup (> ~20 jam untuk 24h) dan jam yang sama-sama tanpa cas panjang.
 
 ---
+
+### 3c. Cadangan setelan jam *(1.1.0+)*
+
+Setelan di jam (Alerts, Alert at, slot kiri/kanan) cuma ada di Storage app, dan hilang kalau app di-uninstall. Karena itu server menyimpan salinannya:
+
+- Jam mengirim `al`, `at`, `ct`, `sl` setelah setelan berubah (sampai sukses sekali) dan ±1x/jam. Server menyimpannya di key `t3-gauge:watch:settings` (env `SETTINGS_STORAGE_KEY`) cuma kalau isinya beda dan `ct`-nya nggak lebih tua.
+- Jam tanpa setelan mengirim `ct=0`. Cuma untuk request itu respons `GET /api/usage` memuat `cfg`: cadangan `{ct, al, at, s0, s1}`, atau `{ct: 0}` kalau belum ada. Nilai bawaan jam nggak pernah menimpa cadangan.
+- Perubahan versi, perubahan setelan, dan setelan yang hilang dicatat di list `t3-gauge:diag:changes` (env `CHANGES_STORAGE_KEY`, maks 50) dan tampil di `GET /api/diag` -> `watch.settings`.
+- Biaya: 1 `GET` Redis ±1x/jam, plus beberapa command saat ada perubahan. Tanpa request HTTP tambahan dari jam.
 
 ### 4. Baca telemetri — `GET /api/diag`
 

@@ -141,6 +141,7 @@ module Fetch {
         try {
             var now = Time.now().value();
             if (responseCode == 200 && data instanceof Dictionary && data.hasKey("v")) {
+                Cfg.received(data);
                 var order = compare(data, Application.Storage.getValue("snap"));
                 if (order > 0) {
                     Application.Storage.setValue("snap", data as Dictionary<Application.Storage.KeyType, Application.Storage.ValueType>);

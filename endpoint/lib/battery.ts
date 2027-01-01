@@ -3,7 +3,7 @@
  * `bat` field of the `X-T3G-Diag` header.
  *
  * Storage is a Redis hash used as a ring buffer: field = `hourIndex % 336`
- * (336 = 14 days of hours), value = `ts:bat:src[:dm]`. A new request in the same
+ * (336 = 14 days of hours), value = `ts:bat:src[:dm[:ch]]`. A new request in the same
  * hour slot overwrites the previous one (last write wins), and a slot from 14
  * days ago is overwritten by the same slot today, so the hash never grows past
  * 336 fields and needs no trimming (a hash costs one HSET per sample).
@@ -26,6 +26,8 @@ export interface BatterySample {
   src: BatterySrc | null;
   /** Display mode at that moment (0 awake, 1 always-on, 2 off); absent before watch 1.0.1. */
   dm?: number;
+  /** 1 = charging, 0 = not; absent before watch 1.1.0. */
+  ch?: number;
 }
 
 export function batterySlot(ts: number): string {
@@ -38,19 +40,22 @@ export function hourIndex(ts: number): number {
 
 export function encodeBatterySample(sample: BatterySample): string {
   const base = `${sample.ts}:${sample.bat}:${sample.src ?? '-'}`;
+  if (sample.ch !== undefined) return `${base}:${sample.dm ?? '-'}:${sample.ch}`;
   return sample.dm === undefined ? base : `${base}:${sample.dm}`;
 }
 
 /** Parses a stored value; returns null for anything malformed. */
 export function decodeBatterySample(raw: unknown): BatterySample | null {
   if (typeof raw !== 'string') return null;
-  const m = /^(\d{1,11}):(\d{1,3}):([bga-])(?::([0-2]))?$/.exec(raw);
+  const m = /^(\d{1,11}):(\d{1,3}):([bga-])(?::([0-2-])(?::([01]))?)?$/.exec(raw);
   if (!m) return null;
   const ts = Number(m[1]);
   const bat = Number(m[2]);
   if (!Number.isSafeInteger(ts) || ts <= 0 || bat > 100) return null;
   const sample: BatterySample = { ts, bat, src: m[3] === '-' ? null : (m[3] as BatterySrc) };
-  return m[4] === undefined ? sample : { ...sample, dm: Number(m[4]) };
+  if (m[4] !== undefined && m[4] !== '-') sample.dm = Number(m[4]);
+  if (m[5] !== undefined) sample.ch = Number(m[5]);
+  return sample;
 }
 
 /** Decodes a raw hash, drops malformed and out-of-window values, returns oldest first. */
@@ -89,12 +94,12 @@ export interface BatteryHistory {
   /** Hours (rounded) skipped because the battery rose (charging) or samples were too far apart. */
   excluded: { chargingHours: number; gapHours: number };
   /** Raw samples, oldest first; only when requested. */
-  series?: Array<{ t: number; bat: number; src: BatterySrc | null; dm?: number }>;
+  series?: Array<{ t: number; bat: number; src: BatterySrc | null; dm?: number; ch?: number }>;
 }
 
 /**
  * Drain rate over [nowSec - windowSec, nowSec]. Pairs consecutive samples:
- * - bat rose (charging)           -> pair skipped
+ * - bat rose, or both samples say charging -> pair skipped
  * - gap > MAX_PAIR_GAP_SEC        -> pair skipped (watch away from the phone, a charge may be hidden)
  * - otherwise                     -> drop = a.bat - b.bat (>= 0) over dt
  * rate = sum(drop) / sum(dt) * 86400. Equal readings count as zero drain.
@@ -120,7 +125,7 @@ export function computeDrain(
     if (dm !== undefined && (a.dm !== dm || b.dm !== dm)) continue;
     const dt = b.ts - a.ts;
     if (dt <= 0) continue;
-    if (b.bat > a.bat) {
+    if (b.bat > a.bat || (a.ch === 1 && b.ch === 1)) {
       chargingSec += dt;
     } else if (dt > MAX_PAIR_GAP_SEC) {
       gapSec += dt;
@@ -170,7 +175,7 @@ export function summarizeBattery(
   if (seriesLimit > 0) {
     history.series = samples
       .slice(-Math.min(MAX_BATTERY_SERIES, seriesLimit))
-      .map((s) => ({ t: s.ts, bat: s.bat, src: s.src, ...(s.dm === undefined ? {} : { dm: s.dm }) }));
+      .map((s) => ({ t: s.ts, bat: s.bat, src: s.src, ...(s.dm === undefined ? {} : { dm: s.dm }), ...(s.ch === undefined ? {} : { ch: s.ch }) }));
   }
   return history;
 }

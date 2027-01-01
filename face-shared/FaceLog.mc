@@ -3,7 +3,7 @@ import Toybox.System;
 import Toybox.Time;
 
 //! Telemetri watch face, sama untuk Caliber dan Halo. Semua dihitung di memori; satu baris ringkas ditulis ke log
-//! (System.println, cuma tersimpan kalau GARMIN/APPS/LOGS/<nama>.TXT ada) paling sering sekali per jam, saat layar
+//! (System.println, cuma tersimpan kalau GARMIN/APPS/LOGS/<nama>.TXT ada) paling sering sekali per dua jam, saat layar
 //! tidur. Nggak ada radio dan nggak ada tulisan per frame. Dibaca `node watch/face-report.mjs`, yang menggabungkannya
 //! dengan sampel baterai dari server: watch face nggak bisa berbagi Storage dengan app.
 //!
@@ -12,10 +12,10 @@ import Toybox.Time;
 //!   F1,<c|h>,<H|E>,<unix>,<versi>,<baterai>,<charging>,<detik>,<bangun>,<detik bangun>,<gambar always-on>,
 //!     <ms always-on>,<frame>,<ms rata-rata>,<ms frame pertama>,<ms frame pertama terberat>,<ms terberat>,<puncak KB>,
 //!     <bangun dengan data basi>,<umur data terbesar, menit>,<callback>,<error>
-//! S = mulai tampil, H = tiap jam, E = berhenti dengan wajar. S tanpa E sebelumnya = berhenti nggak wajar.
+//! S = mulai tampil, H = tiap dua jam, E = berhenti dengan wajar. S tanpa E sebelumnya = berhenti nggak wajar.
 class FaceLog {
     const VERSION = "1.1.0";
-    const EVERY_SEC = 3600;
+    const EVERY_SEC = 7200;  // log jam cuma muat ±10 KB: dua jam per baris = lebih dari seminggu
 
     var _id as String;
     var _data as FaceData;

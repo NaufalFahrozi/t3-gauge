@@ -13,8 +13,7 @@ import {
   buildSnapshot, formatEvent, redact, updateStats, appendJsonl, contentKey, describeError, readState, normalizeState,
   elapsedMs, backoffMs, pickRefreshTargets, fetchWithRetry, canConnect, openRpc, T3ClosedError, historyRecord, pct,
   staleAfterMs, refreshRequest, reconcileStuck, mergeUsable, waitForCacheAdvance, discoverProviders, familyOf, sanitizeName,
-  freshMemory, restoreLimits, rememberLimits, restoreCredits, sameAccount, mergeState, cliAfterMs,
-} from './push.mjs';
+  freshMemory, restoreLimits, rememberLimits, restoreCredits, sameAccount, mergeState, cliAfterMs, networkReady } from './push.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -975,4 +974,11 @@ test('sameAccount drops remembered limits once T3 reports a sign-out, and never 
   const last = { a: { acct: 'A' }, b: { limits: {} } };
   assert.deepEqual(sameAccount(last, { a: null, b: 'B' }), {}, 'signed out, or remembered without an account');
   assert.deepEqual(Object.keys(sameAccount(last, { a: undefined, b: null })), ['a', 'b'], 'T3 cannot tell right now');
+});
+
+test('jaringan belum siap setelah boot: CLI cadangan ditunda', async () => {
+  const fail = async () => { throw new Error('ENOTFOUND'); };
+  assert.equal(await networkReady('https://example.test/api/usage', fail), false);
+  assert.equal(await networkReady('https://example.test/api/usage', async () => ({})), true);
+  assert.equal(await networkReady('', fail), true);
 });

@@ -19,11 +19,19 @@ class T3GaugeApp extends Application.AppBase {
     // T3GaugeView.flushStats, glance: T3GaugeGlanceView.flushShows); null di background.
     private var _flush as Method() as Void or Null = null;
 
+    private var _slot as Number = -1;  // slot yang detailnya langsung dibuka, -1 = halaman ringkasan
+
     function initialize() {
         AppBase.initialize();
     }
 
+    //! Dibuka dari complication (tahan kolom kuota di watch face): id complication-nya = slot kiri/kanan
+    //! (Publish.ID_CLAUDE/ID_GEMINI). SDK docs Toybox/Application/AppBase onStart, :launchedFromComplication.
     function onStart(state as Dictionary?) as Void {
+        var c = state != null ? state.get(:launchedFromComplication) : null;
+        if (c instanceof Number && ((c as Number) == 0 || (c as Number) == 1)) {
+            _slot = c as Number;
+        }
     }
 
     function onStop(state as Dictionary?) as Void {
@@ -75,6 +83,9 @@ class T3GaugeApp extends Application.AppBase {
         _hasUi = true;
         Store.ensureTemporalEvent();
         var view = new T3GaugeView();
+        if (_slot >= 0) {
+            view.openSlot(_slot);
+        }
         _reload = view.method(:reload);
         _flush = view.method(:flushStats);
         if (Toybox has :Notifications) {

@@ -20,24 +20,40 @@ module Slots {
                 var item = arr[i];
                 if (item instanceof Dictionary) {
                     var d = item as Dictionary;
-                    if (d.get("i") instanceof String && (d.get("i") as String).length() > 0) {
+                    if (d.get("i") instanceof String && (d.get("i") as String).length() > 0 && hasQuota(d)) {
                         out.add(d);
                     }
                 }
             }
-            if (out.size() > 0) {
-                return out;
-            }
+            return out;
         }
         var c = legacyEntry(snap, "c", "claudeAgent", "c", "Claude");
-        if (c != null) {
+        if (c != null && hasQuota(c)) {
             out.add(c);
         }
         var g = legacyEntry(snap, "g", "antigravity", "g", "Gemini");
-        if (g != null) {
+        if (g != null && hasQuota(g)) {
             out.add(g);
         }
         return out;
+    }
+
+    //! true kalau provider punya angka kuota. Yang cuma berisi kredit API atau belum pernah terbaca nggak pernah jadi
+    //! halaman kosong. (Akun yang gagal dicek sebentar tetap ada: pusher mengirim angka terakhirnya.)
+    function hasQuota(p as Dictionary) as Boolean {
+        return Usable.used(p.get("s"), 0) >= 0 || Usable.used(p.get("w"), 0) >= 0;
+    }
+
+    //! Posisi provider slot kiri/kanan di list(), -1 kalau kosong. Untuk membuka halaman detailnya.
+    function indexOfSlot(snap as Dictionary?, slot as Number) as Number {
+        var all = list(snap);
+        var id = idOf(resolvePair(snap)[slot]);
+        for (var i = 0; i < all.size(); i++) {
+            if (idOf(all[i]).equals(id)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     function legacyEntry(snap as Dictionary, key as String, id as String, fam as String, name as String) as Dictionary? {
@@ -144,6 +160,7 @@ module Slots {
             if (id.equals(curOther) && curThis.length() > 0 && !curThis.equals(id)) {
                 Application.Storage.setValue(idx == 0 ? "s1" : "s0", curThis);
             }
+            Cfg.touch();
         } catch (e) {
         }
     }

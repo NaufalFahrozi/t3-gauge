@@ -629,6 +629,7 @@ describe('GET /api/diag', () => {
         count: 0,
         summary: summarizeDiags([]),
         batteryHistory: summarizeBattery([], 5000),
+        settings: null,
         events: [],
       },
     });

@@ -44,7 +44,7 @@ class T3GaugeView extends WatchUi.View {
     // Devices/fr165/simulator.json). Ukuran dinaikkan setelah foto jam asli (15 Des 2026): label 18 px
     // dan angka 26 px terlalu kecil di layar 1,2". Perangkat tanpa vector font jatuh ke font bawaan.
     private var _bigFont as Graphics.FontType = Graphics.FONT_SMALL;   // persen 5 jam di halaman 1, 38 px Bold
-    private var _valFont as Graphics.FontType = Graphics.FONT_SMALL;   // persen di halaman detail, 32 px Bold
+    private var _valFont as Graphics.FontType = Graphics.FONT_SMALL;   // persen di halaman detail, 46 px Bold
     private var _titleFont as Graphics.FontType = Graphics.FONT_TINY;  // nama provider, 28 px Bold
     private var _numFont as Graphics.FontType = Graphics.FONT_XTINY;   // baris kedua, 25 px
     private var _lblFont as Graphics.FontType = Graphics.FONT_XTINY;   // label & keterangan, 23 px
@@ -78,7 +78,7 @@ class T3GaugeView extends WatchUi.View {
         ];
         if (Graphics has :getVectorFont) {
             var big = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"], :size => 38});
-            var val = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"], :size => 32});
+            var val = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"], :size => 46});
             var title = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"], :size => 28});
             var num = Graphics.getVectorFont({:face => ["RobotoCondensedRegular", "RobotoRegular"], :size => 25});
             var lbl = Graphics.getVectorFont({:face => ["RobotoCondensedRegular", "RobotoRegular"], :size => 23});
@@ -105,10 +105,9 @@ class T3GaugeView extends WatchUi.View {
         }
     }
 
-    //! Jumlah halaman aktif: 1 ringkasan + 1 halaman detail per provider di snapshot (min 3 untuk legacy).
+    //! Jumlah halaman aktif: 1 ringkasan + 1 halaman detail per provider yang punya kuota.
     private function pageCount() as Number {
-        var all = Slots.list(_snap);
-        return all.size() > 0 ? 1 + all.size() : 3;
+        return 1 + Slots.list(_snap).size();
     }
 
     private function pageBucket(page as Number) as Number {
@@ -212,6 +211,11 @@ class T3GaugeView extends WatchUi.View {
         UiStats.bump(UiStats.PAGE + pageBucket(_page));
         WatchUi.requestUpdate();
         return true;
+    }
+
+    //! Buka detail provider slot kiri (0) / kanan (1).
+    function openSlot(slot as Number) as Void {
+        setPage(1 + Slots.indexOfSlot(_snap, slot));
     }
 
     function setPage(page as Number) as Void {
@@ -362,73 +366,59 @@ class T3GaugeView extends WatchUi.View {
 
         if (prov == null) {
             dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(195, 170, _numFont, "No data from T3", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.drawText(195, 170, _numFont, "No data", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             return;
         }
         var s = Store.window(prov, "s");
         var week = Store.weekRules(prov);
+        var note = extra(prov);
+        var top = note.length() > 0 ? 95 : 108;
         if (week && Store.pct(s) < 0) {
-            windowBlock(dc, 138, "Weekly", Store.window(prov, "w"), stale, false);
+            windowBlock(dc, 150, "7d", Store.window(prov, "w"), stale, false);
         } else {
-            windowBlock(dc, 92, "5-hour", s, stale, week);
-            windowBlock(dc, 184, "Weekly", Store.window(prov, "w"), stale, false);
+            windowBlock(dc, top, "5h", s, stale, week);
+            windowBlock(dc, top + 101, "7d", Store.window(prov, "w"), stale, false);
         }
-
-        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
-        var r = prov.get("r");
-        if (r instanceof Number) {
-            // Reset credit Claude ("Full reset": mengisi ulang limit 5 jam dan mingguan).
-            var n = r as Number;
-            dc.setColor(n > 0 ? Graphics.COLOR_WHITE : Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(195, 276, _numFont, n > 0 ? n.format("%d") + (n == 1 ? " reset credit" : " reset credits") : "No reset credits", center);
-            if (n > 0) {
-                var x = prov.get("x");
-                var t = "refills 5h & 7d";
-                if (x instanceof Number && (x as Number) > 0) {
-                    t += " · until " + Fmt.dateText(x as Number);
-                }
-                dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(195, 303, _lblFont, t, center);
-            }
-        } else {
-            // Kuota model Claude/GPT yang dipakai lewat Antigravity: cuma tampil kalau pernah terpakai.
-            var o = prov.get("o");
-            if (o instanceof Array && o.size() >= 2) {
-                var a = (o[0] instanceof Number) ? o[0] as Number : -1;
-                var b = (o[1] instanceof Number) ? o[1] as Number : -1;
-                if (a > 0 || b > 0) {
-                    dc.setColor(stale ? Store.COLOR_LABEL : Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
-                    dc.drawText(195, 276, _lblFont, "Claude & GPT in Antigravity", center);
-                    var t = "5h " + Store.leftText(a) + "  ·  7d " + Store.leftText(b);
-                    var hi = (a > b) ? a : b;
-                    dc.setColor(hi >= 70 ? Store.levelColor(hi, stale) : (stale ? Store.COLOR_TEXT2 : Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
-                    dc.drawText(195, 303, _numFont, t, center);
-                }
-            }
+        if (note.length() > 0) {
+            dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(195, 297, _lblFont, note, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
     }
 
-    //! Satu window di halaman detail: label + "58% left", bar sisa, lalu "Resets 16:40 · in 2h25m".
+    //! Satu baris tambahan halaman detail, cuma kalau ada isinya: reset credit Claude, atau kuota model Claude/GPT yang
+    //! dipakai lewat Antigravity.
+    private function extra(prov as Dictionary) as String {
+        var r = prov.get("r");
+        if (r instanceof Number && (r as Number) > 0) {
+            var n = r as Number;
+            var x = prov.get("x");
+            return n.format("%d") + (n == 1 ? " reset credit" : " reset credits")
+                + (x instanceof Number && (x as Number) > 0 ? " · until " + Fmt.dateText(x as Number) : "");
+        }
+        var o = prov.get("o");
+        if (o instanceof Array && o.size() >= 2) {
+            var a = (o[0] instanceof Number) ? o[0] as Number : -1;
+            var b = (o[1] instanceof Number) ? o[1] as Number : -1;
+            if (a > 0 || b > 0) {
+                return "Claude/GPT 5h " + Store.leftText(a) + " · 7d " + Store.leftText(b);
+            }
+        }
+        return "";
+    }
+
+    //! Satu window di halaman detail: "5h" + sisa besar, bar sisa, lalu jam reset (kiri) dan hitung mundurnya (kanan).
     //! blocked = sesi 5 jam yang nggak bisa dipakai karena mingguannya habis (abu + keterangan).
     private function windowBlock(dc as Graphics.Dc, y as Number, label as String, w as Array?, dataStale as Boolean,
             blocked as Boolean) as Void {
         var p = Store.pct(w);
         var stale = dataStale || Store.isEst(w);
         var vc = Graphics.TEXT_JUSTIFY_VCENTER;
-        dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(DX1, y, _numFont, label, Graphics.TEXT_JUSTIFY_LEFT | vc);
-        // "58%" tebal + "left" kecil abu-abu, rata kanan di DX2 dan sebaris (baseline sama).
         var base = y + Graphics.getFontAscent(_valFont) / 2 - 1;
-        var vx = DX2;
-        if (p >= 0) {
-            vx -= dc.getTextWidthInPixels("left", _lblFont);
-            drawBase(dc, vx, base, _lblFont, "left", Store.COLOR_TEXT2);
-            vx -= 5;
-        }
+        drawBase(dc, DX1, base, _titleFont, label, Store.COLOR_TEXT2);
         var vt = Store.pctText(w);
-        drawBase(dc, vx - dc.getTextWidthInPixels(vt, _valFont), base, _valFont, vt, blocked ? Store.COLOR_LABEL : sessionColor(p, stale));
+        drawBase(dc, DX2 - dc.getTextWidthInPixels(vt, _valFont), base, _valFont, vt, blocked ? Store.COLOR_LABEL : sessionColor(p, stale));
 
-        var by = y + 27;
+        var by = y + 31;
         dc.setColor(Store.trackColor(p, stale), Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(DX1, by - 5, DX2 - DX1, 10, 5);
         var l = Store.leftOf(p);
@@ -438,21 +428,21 @@ class T3GaugeView extends WatchUi.View {
             dc.fillRoundedRectangle(DX1, by - 5, fill < 10 ? 10 : fill, 10, 5);
         }
 
-        var line = "";
-        if (blocked) {
-            line = "Paused by weekly limit";
-        } else if (Store.isReset(w)) {
-            line = "Reset done, waiting for update";
-        } else {
-            var at = Store.resetAt(w);
-            var now = Fmt.now();
-            if (at > now) {
-                line = "Resets " + Fmt.whenText(at) + " · in " + Alerts.shortDuration(at - now);
-            }
+        var ly = y + 55;
+        if (blocked || Store.isReset(w)) {
+            dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(DX1, ly, _numFont, blocked ? "Paused by 7d limit" : "Reset, not checked yet", Graphics.TEXT_JUSTIFY_LEFT | vc);
+            return;
         }
-        if (line.length() > 0) {
-            dc.setColor(blocked ? Graphics.COLOR_WHITE : resetColor(p, stale), Graphics.COLOR_TRANSPARENT);
-            dc.drawText(195, y + 54, _lblFont, line, Graphics.TEXT_JUSTIFY_CENTER | vc);
+        var at = Store.resetAt(w);
+        var now = Fmt.now();
+        if (at > now) {
+            // Jam reset pasti benar walau datanya lama, jadi nggak pernah diredupkan.
+            resetIcon(dc, DX1 + 8, ly, Store.COLOR_TEXT2);
+            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(DX1 + 22, ly, _numFont, Fmt.whenText(at), Graphics.TEXT_JUSTIFY_LEFT | vc);
+            dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(DX2, ly, _numFont, "in " + Alerts.shortDuration(at - now), Graphics.TEXT_JUSTIFY_RIGHT | vc);
         }
     }
 
@@ -597,7 +587,8 @@ class T3GaugeView extends WatchUi.View {
         var t = (why.length() > 0 ? why + " · " : (detailProv != null && !stale ? "Checked " : "")) + agoText;
         var tw = dc.getTextWidthInPixels(t, _footFont);
         var left = 195 - (14 + 6 + tw) / 2;
-        var c = stale ? Store.COLOR_TEXT2 : Store.COLOR_LABEL;
+        // Umur data lama harus langsung kelihatan: amber, sama dengan "45M AGO" di watch face.
+        var c = stale ? Store.COLOR_WARN : Store.COLOR_TEXT2;
         Store.drawClockIcon(dc, left + 7, ROW_FOOT, c);
         dc.setColor(c, Graphics.COLOR_TRANSPARENT);
         dc.drawText(left + 20, ROW_FOOT, _footFont, t, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -643,6 +634,9 @@ class T3GaugeView extends WatchUi.View {
 
     private function pageDots(dc as Graphics.Dc) as Void {
         var n = pageCount();
+        if (n < 2) {
+            return;
+        }
         var step = n > 6 ? 11 : 14;
         var x0 = 195 - ((n - 1) * step) / 2;
         for (var i = 0; i < n; i++) {

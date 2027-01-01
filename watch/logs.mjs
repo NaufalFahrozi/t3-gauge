@@ -2,9 +2,9 @@
 // Tarik log app dari jam lewat MTP (Windows), lalu ringkas. Pola MTP sama dengan watch/install.mjs.
 //
 //   node watch/logs.mjs                    # tarik log ke watch/out/logs/<YYYYMMDD-HHMMSS>/ lalu ringkas
-//   node watch/logs.mjs --enable           # buat GARMIN/APPS/LOGS/T3Gauge.TXT supaya System.println tercatat
-//   node watch/logs.mjs --disable          # hapus T3Gauge.TXT lagi (logging berhenti)
-//   node watch/logs.mjs --enable --caliber # sama, untuk catatan fps jarum detik Caliber (juga --disable)
+//   node watch/logs.mjs --enable           # buat file log app + kedua watch face di GARMIN/APPS/LOGS supaya System.println tercatat
+//   node watch/logs.mjs --disable          # hapus file log itu lagi (logging berhenti)
+//   node watch/logs.mjs --enable --halo    # cuma satu bagian: --app, --caliber, atau --halo (juga --disable)
 //   node watch/logs.mjs --device "<nama>"  # awalan nama perangkat di This PC (default: Forerunner)
 //
 // Sumber (SDK docs Core_Topics/Debugging & Core_Topics/Profiling):
@@ -25,15 +25,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { parseCiqLog } from './telemetry.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-// Firmware menamai log dari nama PRG saat pertama dipasang per UUID; Caliber dulu dipasang sebagai T3GaugeFace.prg,
-// jadi kedua namanya disiapkan.
-const LOG_TARGETS = { app: ['T3Gauge.TXT'], caliber: ['T3GaugeCaliber.TXT', 'T3GaugeFace.TXT'] };
+// Firmware menamai log dari nama PRG saat pertama dipasang per UUID; Caliber dan Halo dulu dipasang sebagai
+// T3GaugeFace.prg dan T3GaugeHairline.prg, jadi kedua namanya disiapkan.
+const LOG_TARGETS = { app: ['T3Gauge.TXT'], caliber: ['T3GaugeCaliber.TXT', 'T3GaugeFace.TXT'], halo: ['T3GaugeHalo.TXT', 'T3GaugeHairline.TXT'] };
 const TEXT_LOGS = Object.values(LOG_TARGETS).flat();
 const LOG_FILES = ['CIQ_LOG.YAML', 'CIQ_LOG.BAK', 'CIQ_LOG.TXT', ...TEXT_LOGS, ...TEXT_LOGS.map((f) => f.replace('.TXT', '.BAK')), 'T3Gauge.PRF', 'AiUsage.TXT'];
 const ROOT_FILES = ['ERR_LOG.txt'];
-const USAGE = 'Pakai: node watch/logs.mjs [--enable | --disable] [--caliber] [--device "<nama>"]';
+const USAGE = 'Pakai: node watch/logs.mjs [--enable | --disable] [--app] [--caliber] [--halo] [--device "<nama>"]';
 
 const PS = String.raw`
 param([string]$Mode, [string]$Device, [string]$Dest, [string]$LogFile, [string]$Empty, [string]$LogNames, [string]$RootNames)
@@ -219,7 +220,9 @@ try {
     options: {
       enable: { type: 'boolean' },
       disable: { type: 'boolean' },
+      app: { type: 'boolean' },
       caliber: { type: 'boolean' },
+      halo: { type: 'boolean' },
       device: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -232,9 +235,9 @@ if (args.help) {
   console.log(USAGE);
   console.log('  (tanpa opsi)      Tarik log dari jam ke watch/out/logs/<YYYYMMDD-HHMMSS>/ lalu tampilkan ringkasan');
   console.log(`                    (${LOG_FILES.join(', ')} di GARMIN/APPS/LOGS, plus GARMIN/ERR_LOG.txt)`);
-  console.log(`  --enable          Buat ${LOG_TARGETS.app[0]} kosong di GARMIN/APPS/LOGS supaya System.println tercatat di jam`);
-  console.log(`  --disable         Hapus ${LOG_TARGETS.app[0]} dari GARMIN/APPS/LOGS (tanpa dialog)`);
-  console.log(`  --caliber         Dengan --enable/--disable: ${LOG_TARGETS.caliber.join(' + ')} (fps jarum detik Caliber)`);
+  console.log(`  --enable          Buat ${TEXT_LOGS.join(', ')} kosong di GARMIN/APPS/LOGS supaya System.println tercatat di jam`);
+  console.log('  --disable         Hapus file log itu dari GARMIN/APPS/LOGS (tanpa dialog)');
+  console.log('  --app / --caliber / --halo   Dengan --enable/--disable: cuma bagian itu');
   console.log('  --device "<nama>" Awalan nama perangkat di This PC (default: Forerunner)');
   process.exit(0);
 }
@@ -243,6 +246,8 @@ if (process.platform !== 'win32') {
   fail('Skrip ini cuma jalan di Windows. Salin GARMIN/APPS/LOGS dari jam secara manual.');
 }
 if (args.enable && args.disable) fail('Pilih salah satu: --enable atau --disable.');
+const only = Object.keys(LOG_TARGETS).filter((k) => args[k]);
+const picked = (only.length > 0 ? only : Object.keys(LOG_TARGETS)).flatMap((k) => LOG_TARGETS[k]);
 const mode = args.enable ? 'enable' : args.disable ? 'disable' : 'pull';
 
 const dest = mode === 'pull' ? join(HERE, 'out', 'logs', stamp(new Date())) : '';
@@ -256,7 +261,7 @@ try {
   writeFileSync(script, '\uFEFF' + PS, 'utf8');
   const emptyDir = join(tmp, 'empty');
   mkdirSync(emptyDir);
-  for (const logFile of mode === 'pull' ? TEXT_LOGS.slice(0, 1) : LOG_TARGETS[args.caliber ? 'caliber' : 'app']) {
+  for (const logFile of mode === 'pull' ? TEXT_LOGS.slice(0, 1) : picked) {
     const empty = join(emptyDir, logFile);
     // 2 byte (CRLF), bukan 0 byte: Windows MTP CopyHere rawan menolak/macet untuk file 0 byte.
     writeFileSync(empty, '\r\n');
@@ -328,38 +333,6 @@ function summarize(dir) {
   if (prf) console.log(`\nProfil: ${prf} (buka di simulator: File > View Profiler > Load).`);
 }
 
-// Pecah CIQ_LOG.YAML jadi entri per crash: tiap entri mulai di baris "Error:" tanpa indentasi.
-function parseCiqLog(text) {
-  const entries = [];
-  let cur = null;
-  let frame = null;
-  for (const raw of text.split(/\r?\n/)) {
-    const top = raw.match(/^([A-Za-z-]+):\s*(.*)$/);
-    if (top) {
-      if (top[1] === 'Error') {
-        cur = { stack: [] };
-        entries.push(cur);
-      }
-      if (cur && top[1] !== 'Stack') cur[top[1]] = unquote(top[2]);
-      frame = null;
-      continue;
-    }
-    if (!cur) continue;
-    const item = raw.match(/^\s*-\s*([A-Za-z]+):\s*(.*)$/);
-    const field = raw.match(/^\s+([A-Za-z]+):\s*(.*)$/);
-    if (item) {
-      frame = { [item[1]]: unquote(item[2]) };
-      cur.stack.push(frame);
-    } else if (field && frame) {
-      frame[field[1]] = unquote(field[2]);
-    }
-  }
-  return entries;
-}
-
-function unquote(s) {
-  return s.trim().replace(/^'(.*)'$/, '$1').replace(/^"(.*)"$/, '$1');
-}
 function stamp(d) {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;

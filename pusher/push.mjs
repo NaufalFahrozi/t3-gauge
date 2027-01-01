@@ -36,6 +36,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { lookup } from 'node:dns/promises';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, appendFileSync, statSync, rmSync, readdirSync } from 'node:fs';
 import { connect as netConnect } from 'node:net';
 import { homedir } from 'node:os';
@@ -250,6 +251,17 @@ const PROVIDERS = DEFAULT_PROVIDERS;
 // Secret yang sedang aktif di proses ini; redact() menyamarkan nilai literalnya di semua log.
 const SECRETS = new Set([PUSH_SECRET, process.env.READ_TOKEN].filter((s) => s && s.length >= 8));
 
+// true kalau host endpoint bisa di-resolve (atau nggak ada yang perlu dicek).
+export async function networkReady(url, resolve = lookup) {
+  if (!url) return true;
+  try {
+    await resolve(new URL(url).hostname);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function main() {
   if (args.has('--help') || args.has('-h')) {
     console.log('Pakai: node pusher/push.mjs [--dry-run] [--no-refresh] [--force] [--verbose] [--log [file]]');
@@ -419,7 +431,12 @@ async function main() {
         // Baca ulang: run manual bisa saja baru mengecek selagi run ini menunggu T3.
         state: readState(STATE_FILE, providers),
       });
-      if (helped.length > 0) {
+      if (helped.length > 0 && !(await networkReady(process.env.PUSH_URL))) {
+        // Baru menyala atau bangun tidur: CLI pasti gagal dan salah terbaca sebagai "belum login", lalu kena jeda gagal.
+        // Dilewati tanpa dihitung gagal; run menit berikutnya mencoba lagi.
+        ev.err = 'jaringan belum siap, CLI cadangan ditunda';
+        log(ev.err);
+      } else if (helped.length > 0) {
         const stamp = Date.now();
         patch.cliAtBy = Object.fromEntries(helped.map((p) => [p.instanceId, stamp]));
         patch.cliFailBy = {};

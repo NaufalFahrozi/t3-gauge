@@ -11,6 +11,7 @@ import {
   sanitizeDiagEntry,
   type DiagEntry,
 } from './diag.ts';
+import { createSettingsStore, type SettingsStore } from './settings.ts';
 
 export interface StoredSnapshot {
   data: Record<string, unknown>;
@@ -132,6 +133,7 @@ export function createUpstashDiagStore(
         if (lastBattery?.hour !== hour || lastBattery.bat !== entry.bat || restingModeChanged) {
           const sample: BatterySample = { ts: entry.rx, bat: entry.bat, src: entry.src ?? null };
           if (entry.dm !== undefined) sample.dm = entry.dm;
+          if (entry.ch !== undefined) sample.ch = entry.ch;
           pipeline.hset(batteryKey, { [batterySlot(entry.rx)]: encodeBatterySample(sample) });
           written = { hour, bat: entry.bat, dm: entry.dm };
         }
@@ -161,6 +163,7 @@ export function createUpstashDiagStore(
 let cachedRedis: Redis | null = null;
 let cachedStore: UsageStore | null = null;
 let cachedDiagStore: DiagStore | null = null;
+let cachedSettingsStore: SettingsStore | null = null;
 
 /**
  * One shared Upstash client for the snapshot store and the diag store, created
@@ -184,6 +187,11 @@ export function getDefaultStore(): UsageStore {
     cachedStore = createUpstashStore(process.env, getDefaultRedis());
   }
   return cachedStore;
+}
+
+export function getDefaultSettingsStore(): SettingsStore {
+  if (!cachedSettingsStore) cachedSettingsStore = createSettingsStore(process.env, getDefaultRedis());
+  return cachedSettingsStore;
 }
 
 export function getDefaultDiagStore(): DiagStore {
