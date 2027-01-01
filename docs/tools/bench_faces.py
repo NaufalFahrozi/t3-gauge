@@ -2,7 +2,7 @@
 """
 Draw-time benchmark of the watch faces (Windows only), identical for any commit, so two versions can be compared.
 
-  python docs/tools/bench_faces.py [caliber|halo] <commit or "."> [<commit or "."> ...]
+  python docs/tools/bench_faces.py [caliber|halo] <commit or "."> [<commit or "."> ...]      (".:plate" = with that design variant, see Look.mc)
 
 Every version is built with the same sample data and the compiler flags of watch/build.mjs, and runs in the simulator. The versions
 take turns (PASSES passes); per step the median of the pass averages is printed, with the lowest and highest:
@@ -14,6 +14,7 @@ take turns (PASSES passes); per step the median of the pass averages is printed,
   aod      one always-on frame
 Simulator milliseconds are only comparable with other simulator runs, not with the watch.
 """
+import os
 import re
 import subprocess
 import sys
@@ -26,7 +27,7 @@ import capture_sim as cs  # noqa: E402
 ROUNDS = 20
 WAKE_FRAMES = 5
 REPS = (2, 25, 0, 0, 0, 0, 2)  # per callback; more trips the watchdog
-PASSES = int(__import__("os").environ.get("PASSES", "3"))
+PASSES = int(os.environ.get("PASSES", "3"))
 STEPS = ("full", "frame", "wake", "wake-all", "total", "aod")
 BENCH = """
     var _bn as Number = 0;
@@ -78,7 +79,9 @@ BENCH = """
 
 
 def build(rev: str, kind: str, sdk: Path, key: str) -> Path:
-    face = cs.face_tree(rev, kind, cs.TEMP_ROOT / "variants" / f"bench_{kind}")
+    rev0, _, look = rev.partition(":")
+    os.environ["LOOK"] = look
+    face = cs.face_tree(rev0, kind, cs.TEMP_ROOT / "variants" / f"bench_{kind}")
     now = int(time.time())
     pay = lambda a, b: f'"3|{now}|0|CLAU|{now}|{a}|{now + 8040}|78|{now + 277200}|1|GEMI|{now}|{b}|{now + 16200}|75|{now + 518400}"'  # noqa: E731
     # Rows: start, everything different, one number and the minute different.

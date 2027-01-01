@@ -255,6 +255,9 @@ def face_tree(rev: str, kind: str, vdir: Path) -> Path:
     txt = jungle.read_text(encoding="utf-8")
     assert "source-default" in txt
     jungle.write_text(txt.replace("source-default", "source-sample"), encoding="utf-8")
+    look = face / "source" / "Look.mc"
+    for name in filter(None, os.environ.get("LOOK", "").upper().split("+") if look.exists() else []):  # design variants, see Look.mc
+        look.write_text(look.read_text(encoding="utf-8").replace(f"{name} = false", f"{name} = true"), encoding="utf-8")
     (face / "source-sample").mkdir()
     return face
 

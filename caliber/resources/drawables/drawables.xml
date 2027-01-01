@@ -20,4 +20,9 @@
     <bitmap id="Ecg2Dim" filename="ecg2_dim.png" automaticPalette="false" dithering="none" />
     <bitmap id="Ecg3" filename="ecg3.png" automaticPalette="false" dithering="none" />
     <bitmap id="Ecg3Dim" filename="ecg3_dim.png" automaticPalette="false" dithering="none" />
+    <!-- Varian yang sedang dinilai (source/Look.mc). -->
+    <bitmap id="DialSteel" filename="dial_steel.png" automaticPalette="false" dithering="none" />
+    <bitmap id="Wait1" filename="ecg1_wait.png" automaticPalette="false" dithering="none" />
+    <bitmap id="Wait2" filename="ecg2_wait.png" automaticPalette="false" dithering="none" />
+    <bitmap id="Wait3" filename="ecg3_wait.png" automaticPalette="false" dithering="none" />
 </drawables>

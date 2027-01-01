@@ -47,6 +47,10 @@ node watch/build.mjs --caliber --sample normal|low|weekly|stale|est|codex|same|s
 node --test pusher/*.test.mjs watch/*.test.mjs   # unit test skrip Node
 node watch/install.mjs --caliber|--halo [--build]  # sideload watch face (hapus legacy Face/Hairline otomatis)
 node watch/build.mjs --halo [--sample <state>]     # watch face Halo -> bin/T3GaugeHalo.prg
+# ukur & bandingkan watch face di simulator (Windows; rev = commit, "." = folder kerja, ".:plate" = dengan varian Look.mc)
+python docs/tools/bench_faces.py caliber 3120d26 .   # ms per gambar, heap (3120d26 = v1.0.1)
+python docs/tools/cycle_faces.py [--rev <commit>] <folder> caliber normal low normal@0722 normal:aod   # potret banyak state (env LOOK=plate)
+python docs/tools/diff_faces.py <folder lama> <folder baru>   # beda piksel
 # visual README (Windows, Python + opencv/numpy/Pillow; angka contoh saja)
 python docs/tools/capture_sim.py     # screenshot simulator -> docs/screenshots (SS_CALIBER=1, SS_HALO=1, SS_ONLY=..., SS_OUT=...)
 python docs/tools/render_hero.py     # docs/media/hero.webp (60 FPS watch face + app); cek: docs/tools/check_hero.py
@@ -58,7 +62,7 @@ python docs/tools/make_arch_svgs.py     # docs/media/architecture-{dark,light}.s
 
 SDK yang dipakai saat ini: Connect IQ SDK 9.2.0 (`%APPDATA%\Garmin\ConnectIQ\Sdks\connectiq-sdk-win-9.2.0-...`).
 
-Simulator: fr165 menolak `http://` (`-1001 SECURE_CONNECTION_REQUIRED`). Untuk tes dengan dev-server lokal, set `UseHttpsRequirements=0` di `%APPDATA%\Garmin\ConnectIQ\simulator.ini` saat simulator tertutup (sama dengan menu Settings > Use Device HTTPS Requirements), lalu kembalikan. Simulator membuka app ini dalam mode glance dan START nggak masuk ke tampilan penuh; untuk cek tampilan penuh, build salinan tanpa `getGlanceView` di folder sementara.
+Simulator: fr165 menolak `http://` (`-1001 SECURE_CONNECTION_REQUIRED`). Untuk tes dengan dev-server lokal, set `UseHttpsRequirements=0` di `%APPDATA%\Garmin\ConnectIQ\simulator.ini` saat simulator tertutup (sama dengan menu Settings > Use Device HTTPS Requirements), lalu kembalikan. Tampilan penuh app: build salinan tanpa `getGlanceView` di folder sementara.
 
 ## Fakta teknis yang sudah diverifikasi
 
@@ -78,6 +82,11 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 
 ## Batasan (wajib)
 
+**Aturan watch face (Nopal, 1 Jan 2027; mengalahkan skor juri atau agent mana pun):**
+- Face cuma untuk sekali lirik dan jam tetap yang paling besar. Detail tempatnya di glance & app. Di face **dilarang** (juga saat kuota habis): jam reset, hitung mundur, label 5h/7d, kata FULL/EMPTY, teks baru apa pun, tulisan besar.
+- Dasarnya tampilan `v1.0.1`. **Elemen yang ada di `v1.0.1` (gelombang jantung, 10 bar baterai, dst.) nggak boleh dihapus tanpa disebut jelas ke Nopal dulu.** Keputusan yang mengubah tampilan ditanyakan ke Nopal, bukan dijawab agent/juri.
+- Kualitas gambar dan kelancaran di atas hemat memori, asal nggak crash, baterai aman, dan frame nggak lebih berat. Tiap update harus ada perbaikan yang kelihatan/terukur vs rilis sebelumnya; yang nggak terbukti lebih baik dibuang. Jangan slop: satu ide per perubahan.
+
 - **Repo publik, jadi jangan commit secret atau data pribadi**: token T3, `PUSH_SECRET`, `READ_TOKEN`, URL ber-token, developer key Garmin (`*.der`), snapshot asli (`pusher/out/`), angka usage asli, path/username laptop. Dokumentasi & screenshot pakai `pusher/sample-snapshot.mjs`. Sebelum commit: `git status` + grep secret.
 - **Jangan deploy, publish ke Connect IQ Store, atau mendaftarkan Task Scheduler tanpa izin Nopal.** Yang sudah diizinkan: repo GitHub publik ini dengan commit & push rutin, dan deploy `endpoint/` ke Vercel oleh thread endpoint.
 - Logo Claude/Gemini di `watch/resources/drawables/` cuma dari aset resmi, sumbernya dicatat di `watch/resources/drawables/LOGOS.md`. Cek ulang izinnya kalau mau publish.
@@ -90,22 +99,18 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 **Keputusan Nopal:** fokus provider Claude + Antigravity (struktur tetap per-provider); sumber data T3 Code; endpoint Vercel + Upstash (live); repo publik + push rutin; logo resmi; teks UI Inggris minimal; visual-first (cincin + bar); hampir realtime; model Gemini cuma Neon/Helium; **`v0.4.0` = angka sisa 100→0 di semua tampilan jam**; jam reset selalu format 24 jam (`18:28`, tanpa AM/PM); **proyeksi kuota dibatalkan**; **`v0.5.0` = watch face khusus T3 Gauge** (wajib HR + baterai jam dari complication bawaan Garmin, tanpa langkah, tenang/estetik, detail tetap di glance/app) + complication dari app + perkiraan reset offline; wajib di watch face: HR, baterai, hari, tanggal; estetika di atas segalanya, empat subdial terlalu penuh; tanpa notifikasi agent T3.
 **Diputuskan agent (mandat "urus pokoknya"):** ambang stale 30 menit; Task Scheduler cuma saat login; layout 3 halaman + menu Settings di jam; watch face membaca data lewat complication privat app (bukan fetch sendiri).
 
-**Riwayat ringkas (detail di CHANGELOG & rilis GitHub):** `v0.1.0`–`v0.4.0` (14–16 Des) pusher + endpoint + app jam + diagnostics; `v0.5.0`–`v0.6.0` (17–18 Des) dua watch face, complication privat, kesegaran Gemini < 10 menit, riwayat baterai 14 hari. Keputusan Nopal: akurasi/kesegaran di atas baterai (polling tetap 5 menit); **setiap desain watch face wajib dinilai ≥3 juri** (mayoritas). Pindah region ke `sin1` ditunda (butuh DB Upstash baru). Build simulator **jangan** pakai `watch/.env` asli (cukup `CIQ_DEV_KEY`).
+**Riwayat ringkas (detail di CHANGELOG & rilis GitHub):** `v0.1.0`–`v0.4.0` (14–16 Des) pusher + endpoint + app jam + diagnostics; `v0.5.0`–`v0.6.0` (17–18 Des) dua watch face + complication privat; `v0.7.x` (19 Des) multi-provider otomatis (`p[]`), picker slot di jam, payload complication **v3**, nama Caliber & Halo; dua akun satu keluarga = tag 4 karakter. Keputusan Nopal: akurasi/kesegaran di atas baterai (polling tetap 5 menit); **desain watch face dinilai ≥3 juri buta** sebagai masukan, Nopal yang memutuskan. Region `sin1` ditunda. Build simulator **jangan** pakai `watch/.env` asli (cukup `CIQ_DEV_KEY`).
 
-**`v0.7.0`–`v0.7.1` (19 Des):** multi-provider otomatis (`p[]`), picker `Left/Right slot` di jam, payload complication **v3**, watch face diganti nama jadi **Caliber** & **Halo** (UUID tetap). Keputusan Nopal: beda keluarga = logo murni; dua akun satu keluarga = tag **4 karakter** dari nickname provider.
+**`v1.0.0` (25 Des 2026, rilis terakhir; tag berikutnya menunggu yes Nopal):**
+- Pusher: `claude-cli.mjs` (`claude -p /usage --safe-mode`, 0 token) dan `agy-cli.mjs` + `login.mjs` (home terpisah `~/.t3-gauge/agy/<instanceId>`) jadi sumber cadangan saat T3 tertutup, cuma kalau akunnya sama. Agent nggak boleh menyalin token, memilih akun, atau memakai folder kredensial T3; jangan jalankan `agy` dengan home default. Tes: `--t3-closed`. Detail & risiko Terms: `docs/riset-t3-usage.md` §6.
+- Jam: `shared/Usable.mc` (`weekRules`): mingguan habis jadi angka utama; notifikasi mingguan habis & reset (`nk` `l`/`b`).
+- Caliber `Sweep.mc`: Timer 50 ms **cuma boleh dinyalakan di `onExitSleep`** (di `onShow` crash di jam asli).
 
-**25 Des 2026 — `v1.0.0` (limit yang benar-benar menghentikan + Claude tanpa T3):**
-- Pusher: `state.last` mengingat angka terakhir (24 jam, umur asli tetap) + sidik akun; `claude-cli.mjs` = sumber cadangan Claude lewat `claude -p /usage --safe-mode` resmi (0 token, maks tiap 5 menit; prioritas proses dinaikkan karena lewat Task Scheduler + `conhost --headless` CLI melambat 3–5x) kalau T3 tertutup / cek T3 gagal, cuma kalau akun CLI = akun di T3. Snapshot `q:1` = T3 tertutup. Tes: `--t3-closed` / `SIMULATE_T3_CLOSED=1`.
-- Jam: `shared/Usable.mc` (`weekRules`): mingguan habis/satu-satunya jadi angka utama di app, glance, dan watch face; 5h yang terblokir digambar **abu** (hijau redup tetap khusus data lama); notifikasi limit mingguan habis & reset (`nk` `l`/`b`).
-- **Gemini tanpa T3**: `agy-cli.mjs` + `login.mjs`; `agy usage --json` resmi di home terpisah per akun `~/.t3-gauge/agy/<instanceId>` (di luar repo). Terbukti dengan dua akun asli (Nopal login 25 Des) dan T3 tertutup 109 menit (26 Des): umumnya segar ≤ ±6 menit. Agent nggak boleh menyalin token, memilih akun, atau memakai folder kredensial T3. Jangan jalankan `agy` dengan home default (menulis ke `~/.gemini`). Dasar resmi & risiko Terms: `docs/riset-t3-usage.md` §6.
+**28 Des 2026, build jam `1.0.1` (diagnostik) + developer key baru** (RSA 4096, key lama diarsipkan di luar repo). Data jam asli 1 Jan: Caliber 19,7 fps, 21 dari 69 bangun punya frame >200 ms (terburuk 302 ms). Jangan ubah setelan always-on di jam (keputusan Nopal).
 
-- **Caliber: jarum detik menyapu halus** (`caliber/source/Sweep.mc`): Timer 50 ms **cuma boleh dinyalakan di `onExitSleep`** (di `onShow` crash di jam asli, 25 Des; tanpa itu `onUpdate` minta frame sendiri), jam asli 18,5–19,6 fps, dial di `BufferedBitmap` (`drawFace` hanya kalau isinya berubah), ekor cahaya 48°. 3 juri lolos (`docs/desain.md` Putaran 9). FR165 nggak punya `setFill`/alpha. Fps asli: `node watch/logs.mjs --enable --caliber`, baris `[Caliber] ... fps=`.
+**1 Jan 2027, cabang `feat/v1.1` (belum di-push, dipasang, atau dirilis):**
+- `cb1c486` = titik aman: face `v1.0.1` piksel-identik, tapi cuma bagian yang berubah yang digambar ulang; `866c0a5` lebih ringan lagi; `67c901e` lapisan tajam (dial, subdial, gelombang dirender 8x oleh `caliber/tools/make-dial.py`; font `--snap`; Halo memakai buffer). Desain "tenang" `f3e3489` ditolak Nopal.
+- Ikut masuk: simpan/pulihkan setelan, filter provider, log kedua face (`face-shared/FaceLog.mc`, laporan `node watch/face-report.mjs`), glance & detail app lebih jelas.
+- `caliber/source/Look.mc`: tiga varian Caliber (`PLATE` dial logam, `PULSE` gelombang berjalan seirama BPM, `STEEL` jarum faset), semuanya mati sampai Nopal memilih. Yang nggak dipilih dihapus beserta gambarnya.
 
-**Rilis:** `v1.0.0` (25 Des 2026, disetujui Nopal). Tag/rilis berikutnya menunggu yes Nopal.
-
-**28 Des 2026 — developer key baru + build jam `1.0.1` (diagnostik saja, tampilan nggak berubah):**
-- Key baru RSA 4096 dipakai semua project Connect IQ di laptop ini; key lama diarsipkan di luar repo untuk rollback. UUID semua app tetap.
-- App, Caliber, dan Halo ber-key baru sudah disalin ke jam, **tapi belum terbukti terpasang**: jam memprosesnya setelah USB dicabut, dan belum ada bukti firmware menerima UUID sama dengan key beda. Cek: `node pusher/health.mjs` harus menunjukkan `Watch: v1.0.1`. Kalau tetap `v1.0.0`/hilang: uninstall di jam lalu pasang ulang (Storage ikut hilang), pilihan terakhir balik ke build key lama di arsip.
-- Data 25–28 Des: 0 crash baru, Caliber rata-rata 19,5 fps. Baterai turun ±26%/hari (sebelumnya 10–13%); layar always-on menyala, tapi porsi always-on vs jarum halus **belum bisa dipisah**, tunggu data `dm`. Gambar always-on Caliber/Halo sudah hemat (±3–4% piksel, 1x/menit), jadi nggak diubah. Jangan ubah setelan always-on di jam (keputusan Nopal).
-
-**Langkah berikutnya:** verifikasi `v1.0.1` di jam, `CIQ_LOG`, dan log Caliber (`tidur: aod=`); beberapa hari kemudian bandingkan `drain.aod` vs `drain.off`. Opsional: region `sin1`; uninstall `CompSpike` kalau masih tampil.
+**Langkah berikutnya:** Nopal memilih tampilan; lalu pasang di jam dan bandingkan `face-report.mjs` dengan angka `v1.0.1` di atas.
