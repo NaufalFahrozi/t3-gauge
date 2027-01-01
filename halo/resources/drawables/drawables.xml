@@ -10,4 +10,8 @@
     <bitmap id="LogoGeminiDim" filename="logo_gemini_dim.png" automaticPalette="false" dithering="none" />
     <bitmap id="LogoCodexDim" filename="logo_codex_dim.png" automaticPalette="false" dithering="none" />
     <bitmap id="LogoOtherDim" filename="logo_other_dim.png" automaticPalette="false" dithering="none" />
+    <bitmap id="LogoClaudeCrit" filename="logo_claude_crit.png" automaticPalette="false" dithering="none" />
+    <bitmap id="LogoGeminiCrit" filename="logo_gemini_crit.png" automaticPalette="false" dithering="none" />
+    <bitmap id="LogoCodexCrit" filename="logo_codex_crit.png" automaticPalette="false" dithering="none" />
+    <bitmap id="LogoOtherCrit" filename="logo_other_crit.png" automaticPalette="false" dithering="none" />
 </drawables>

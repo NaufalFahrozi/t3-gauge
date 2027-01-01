@@ -5,7 +5,7 @@ import Toybox.Lang;
 //! window sesinya sama sekali). Satu aturan ini dipakai app, glance, notifikasi, dan payload watch face,
 //! supaya angka besar di semua layar = kuota yang benar-benar bisa dipakai.
 //! Window = [persen TERPAKAI, waktu reset] seperti di snapshot. Murni (tanpa Time/Storage).
-(:background :glance)
+(:background :glance :appOnly)
 module Usable {
     //! Persen terpakai; 0 kalau waktu reset-nya sudah lewat, -1 kalau window-nya nggak ada.
     function used(win as Object?, now as Number) as Number {

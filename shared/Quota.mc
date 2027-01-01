@@ -12,6 +12,7 @@ import Toybox.Lang;
 //! Versi 2 (v0.6.0): 2|t|ck|c5u|c5r|c7u|c7r|gk|g5u|g5r|g7u|g7r (f = [0,1], tag = ["CLAU","GEMI"]).
 //! Versi 1 (v0.5.0): 1|t|c5u|c5r|c7u|c7r|g5u|g5r|g7u|g7r (xk = t). decode() menerima v1, v2, dan v3
 //! supaya watch face baru + app lama nggak blank.
+//! (:appOnly) = penerbit payload, dibuang dari build watch face (excludeAnnotations di monkey.jungle-nya).
 (:background)
 module Quota {
     const STALE_SEC = 1800;  // sama dengan Store.STALE_SEC di app: > 30 menit = basi
@@ -25,6 +26,7 @@ module Quota {
     const PROV = 5;
 
     //! Kode keluarga dari field `d` snapshot ("c"/"g"/"x"/"o") -> 0..3.
+    (:appOnly)
     function familyCode(d as Object?) as Number {
         if (d instanceof String) {
             var s = d as String;
@@ -43,6 +45,7 @@ module Quota {
 
     //! Tag 1..4 karakter kapital alfanumerik (A-Z, 0-9) untuk subdial/baris kuota watch face
     //! (keputusan Nopal: 4 karakter sesuai nickname provider, mis. MAIN/ULTR).
+    (:appOnly)
     function tagOf(name as Object?, fam as Number) as String {
         var out = "";
         if (name instanceof String) {
@@ -70,6 +73,7 @@ module Quota {
     }
 
     //! Snapshot (format v1 pusher) -> payload v3 dengan slot default (c kiri, g kanan).
+    (:appOnly)
     function encode(snap as Dictionary?, now as Number) as String {
         if (snap == null) {
             return "";
@@ -84,6 +88,7 @@ module Quota {
     //! defF0/defL0/defF1/defL1 dipakai kalau dict provider nggak punya field `d`/`n` (snapshot legacy) atau null.
     //! Kalau limit mingguan yang menentukan (Usable.weekRules), bidang 5 jam diisi limit mingguan itu: watch
     //! face menampilkan "0" + tanda mingguan kritis, bukan "100" yang nggak bisa dipakai atau "--".
+    (:appOnly)
     function encodeSlots(snap as Dictionary?, p0 as Dictionary?, p1 as Dictionary?,
             defF0 as Number, defL0 as String, defF1 as Number, defL1 as String, now as Number) as String {
         if (snap == null) {
@@ -255,6 +260,7 @@ module Quota {
     //! 100 kalau reset sudah lewat, null kalau nggak ada data atau data basi, selain itu sisa.
     //! t = waktu cek provider ITU (xk dari decode), bukan t global: Claude yang segar nggak boleh
     //! membuat angka Gemini lama tampil seolah terkini.
+    (:appOnly)
     function publicValue(used as Number, reset as Number, t as Number, now as Number) as Number? {
         if (used < 0) {
             return null;

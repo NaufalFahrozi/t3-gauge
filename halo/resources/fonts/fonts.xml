@@ -1,9 +1,9 @@
-<!-- Dibuat caliber/tools/make-assets.py, subset glyph. Angka: JetBrains Mono (SIL OFL 1.1, OFL.txt), nol polos.
-     Date/Label: Roboto Condensed Medium (wght 500, SIL OFL 1.1, OFL-RobotoCondensed.txt). -->
+<!-- Dibuat face/tools/make-assets.py (target hairline), subset glyph. Semua JetBrains Mono (SIL OFL 1.1, OFL.txt), nol polos. -->
 <fonts>
-    <font id="Num" filename="num.fnt" antialias="true" />
-    <font id="Small" filename="small.fnt" antialias="true" />
-    <font id="Label" filename="label.fnt" antialias="true" />
     <font id="Clock" filename="clock.fnt" antialias="true" />
     <font id="ClockAod" filename="clockaod.fnt" antialias="true" />
+    <font id="Date" filename="date.fnt" antialias="true" />
+    <font id="Num" filename="num.fnt" antialias="true" />
+    <font id="Vital" filename="vital.fnt" antialias="true" />
+    <font id="Label" filename="label.fnt" antialias="true" />
 </fonts>

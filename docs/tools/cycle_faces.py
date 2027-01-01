@@ -3,9 +3,9 @@
 Fast design loop for the watch faces (Windows only): one simulator run per face steps through many sample states,
 one per second, and saves the 390x390 display of each at 1:1 plus a contact sheet.
 
-  python docs/tools/cycle_faces.py <out folder> [caliber|halo] [state[@HHMM][:aod] ...]
+  python docs/tools/cycle_faces.py [--rev <commit>] <out folder> [caliber|halo] [state[@HHMM][:aod] ...]
 
-Without states, a default set is used. Prints the lit-pixel share and the draw time of a full redraw per state (simulator
+--rev draws the faces of that commit with the same sample data. Without states, a default set is used. Prints the lit-pixel share and the draw time of a full redraw per state (simulator
 time, only comparable with other simulator runs). States come from SAMPLES in watch/build.mjs; sample numbers only.
 """
 import json
@@ -38,21 +38,14 @@ def samples() -> dict:
     return json.loads(subprocess.run(["node", "-e", js], cwd=cs.REPO, capture_output=True, text=True, check=True).stdout)
 
 
-def build(kind: str, states: list[str], dev_key: str, sdk: Path) -> Path:
-    _, folder, _, view_file, _ = cs.FACES[kind]
-    vdir = cs.TEMP_ROOT / "variants" / f"{kind}_cycle"
-    shutil.rmtree(vdir, ignore_errors=True)
-    vdir.mkdir(parents=True)
-    shutil.copy2(cs.REPO / folder / "manifest.xml", vdir)
-    for src, dst in ((cs.REPO / folder / "source", "source"), (cs.REPO / folder / "resources", "resources"),
-                     (cs.REPO / "face-shared", "face-shared"), (cs.REPO / "shared", "shared")):
-        shutil.copytree(src, vdir / dst)
+def build(kind: str, states: list[str], dev_key: str, sdk: Path, rev: str) -> Path:
+    _, _, _, view_file, _ = cs.FACES[kind]
+    vdir = cs.face_tree(rev, kind, cs.TEMP_ROOT / "variants" / f"{kind}_cycle")
     data, rows = samples(), []
     for st in states:
         m = re.fullmatch(r"(\w+)(?:@(\d{4}))?(:aod)?", st)
         pay, hr, batt, clock, sec = data[m[1]]
         rows.append(f'["{pay}", {hr}, {batt}, {int(m[2]) if m[2] else clock}, {sec}, {"true" if m[3] else "false"}]')
-    (vdir / "source-sample").mkdir()
     (vdir / "source-sample" / "Sample.mc").write_text(
         "import Toybox.Lang;\nimport Toybox.System;\n\nmodule Sample {\n    const ROWS = [" + ",\n        ".join(rows) + "];\n"
         "    var PAYLOAD as String = \"\";\n    var HR as Number = -1;\n    var BATT as Number = -1;\n    var CLOCK as Number = 1009;\n"
@@ -64,14 +57,13 @@ def build(kind: str, states: list[str], dev_key: str, sdk: Path) -> Path:
     txt = view.read_text(encoding="utf-8")
     head = "    function onUpdate(dc as Graphics.Dc) as Void {\n"
     assert head in txt
-    reset = "        _tick = null;\n        _key = \"\";\n" if kind == "caliber" else ""
+    # Only the once-per-second check is forced: every state is drawn on top of the previous one, as on the watch.
+    reset = "        _tick = null;\n" if kind == "caliber" else ""
     txt = txt.replace(head, "    function onUpdate(dc as Graphics.Dc) as Void {\n        Sample.next();\n        _awake = !Sample.AOD;\n" + reset
                       + "        var t0 = System.getTimer();\n        draw1(dc);\n"
                       "        System.println(\"STATE \" + Sample.I + \" \" + (System.getTimer() - t0));\n    }\n\n"
                       "    function draw1(dc as Graphics.Dc) as Void {\n", 1)
     view.write_text(txt, encoding="utf-8")
-    (vdir / "monkey.jungle").write_text("project.manifest = manifest.xml\nbase.sourcePath = source;source-sample;face-shared;shared\n"
-                                        "base.resourcePath = resources\n", encoding="utf-8")
     prg = cs.TEMP_ROOT / "bin" / f"{kind}_cycle.prg"
     cs.build_variant(sdk, dev_key, vdir, prg)
     return prg
@@ -79,13 +71,17 @@ def build(kind: str, states: list[str], dev_key: str, sdk: Path) -> Path:
 
 def main() -> None:
     args = sys.argv[1:]
+    rev = "."
+    if args[0] == "--rev":
+        rev = args[1]
+        del args[:2]
     out = Path(args.pop(0))
     out.mkdir(parents=True, exist_ok=True)
     kinds = [args.pop(0)] if args and args[0] in cs.FACES else list(cs.FACES)
     states = args or DEFAULT
     sdk, key = cs.read_sdk(), cs.read_dev_key()
     with ThreadPoolExecutor(1) as ex:  # dua monkeyc bersamaan saling merusak berkas sementara
-        prgs = dict(zip(kinds, ex.map(lambda k: build(k, states, key, sdk), kinds)))
+        prgs = dict(zip(kinds, ex.map(lambda k: build(k, states, key, sdk, rev), kinds)))
     subprocess.run(["taskkill", "/IM", "simulator.exe", "/F"], capture_output=True)
     sim = subprocess.Popen([str(sdk / "bin" / "simulator.exe")])
     try:
@@ -101,7 +97,7 @@ def main() -> None:
             lines: queue.Queue = queue.Queue()
             threading.Thread(target=lambda r=run: [lines.put(x) for x in r.stdout], daemon=True).start()
             got: dict[int, Image.Image] = {}
-            end = time.time() + 40 + 2 * len(states)
+            end = time.time() + 12 + 1.5 * len(states)
             while len(got) < len(states) and time.time() < end:
                 try:
                     line = lines.get(timeout=1)

@@ -1,7 +1,14 @@
-<!-- Dibuat caliber/tools/make-assets.py, subset glyph. Angka: JetBrains Mono (SIL OFL 1.1, OFL.txt), nol polos.
+<!-- Dibuat face/tools/make-assets.py, subset glyph. Angka: JetBrains Mono (SIL OFL 1.1, OFL.txt), nol polos.
      Date/Label: Roboto Condensed Medium (wght 500, SIL OFL 1.1, OFL-RobotoCondensed.txt). -->
 <fonts>
-    <font id="Num" filename="num.fnt" antialias="true" />
-    <font id="Small" filename="small.fnt" antialias="true" />
+    <font id="Quota" filename="quota.fnt" antialias="true" />
+    <font id="Quota3" filename="quota3.fnt" antialias="true" />
+    <font id="Tilde" filename="tilde.fnt" antialias="true" />
+    <font id="Hr" filename="hr.fnt" antialias="true" />
+    <font id="Batt" filename="batt.fnt" antialias="true" />
+    <font id="Aod" filename="aod.fnt" antialias="true" />
+    <font id="AodHr" filename="aodhr.fnt" antialias="true" />
+    <font id="Date" filename="date.fnt" antialias="true" />
     <font id="Label" filename="label.fnt" antialias="true" />
+    <font id="Tag" filename="tag.fnt" antialias="true" />
 </fonts>

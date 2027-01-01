@@ -7,86 +7,116 @@ import Toybox.Time.Gregorian;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-//! Watch face T3 Gauge Caliber: analog dengan dua subdial kuota (docs/desain.md, v1.1).
-//! Sudut "desain": 0 = jam 12, searah jarum jam.
+//! Watch face "Cermin" (docs/desain-watchface.md, bagian "Desain tampilan"). Koordinat yang nggak
+//! tertulis di spec diambil dari docs/media/watchface-chrono-mockup.html (dialBase, subdial, barsMeter,
+//! topBlock, bottomBlock, _bar/handsH3, AOD2). Sudut "desain": 0 = jam 12, searah jarum jam.
 //!
-//! Yang menonjol cuma jarum. Tiap subdial = cincin sisa kuota + satu angka kecil; jam reset baru muncul kalau sisanya
-//! <= 30%. Kedua subdial selalu di seberang jarum jam (pindah dua kali dalam 12 jam), jadi angkanya nggak pernah
-//! tertutup lama dan tata letaknya tetap bisa dihafal.
+//! Data: face-shared/FaceData.mc (kuota dari complication privat app T3 Gauge, HR + baterai dari
+//! complication bawaan Garmin, data contoh build --sample).
 //!
-//! Data: face-shared/FaceData.mc. Kolom angka: face-shared/Column.mc. Telemetri: face-shared/FaceLog.mc.
-//!
-//! Detik menyapu halus: selama layar aktif, Timer 50 ms (minimum Connect IQ) menggambar 20 frame per detik. Semua yang
-//! di bawah jarum ada di buffer (_buf, di graphics pool, bukan heap app). Tick dan angka jam digambar sekali seumur
-//! buffer; sesudahnya cuma bagian dalam dial yang digambar ulang, dan cuma kalau isinya berubah.
+//! Detik menyapu halus: selama layar aktif, Timer 50 ms (minimum Connect IQ) menggambar 20 frame per detik.
+//! Ujung jarum bergerak ~58 px per detik, jadi tiap frame bergeser <= 1 px. Supaya satu frame ringan, semua yang di
+//! bawah jarum digambar ke buffer (_buf, di graphics pool, bukan heap app). Tick dan angka jam digambar sekali seumur
+//! buffer; sesudahnya dial dibagi empat bagian (blok atas, blok bawah, dua subdial) dan cuma bagian yang isinya berubah
+//! yang digambar ulang, satu bagian per frame, supaya bangun nggak pernah menunggu semuanya sekaligus.
 class T3FaceView extends WatchUi.WatchFace {
     const C = 195;
+    const SX = [106, 284];  // pusat subdial kiri / kanan (y = C)
 
+    // Palet (spec "Palet").
     const RH = 0xF2F2EE;    // rhodium
     const TC = 0xD97757;    // terakota
+    const HC = 0xA8ACB2;    // jarum subdial
     const LV = [0x2EA066, 0xE5A23D, 0xE5484D];   // level ok / warn / crit
-    const DIM = [0x1A5638, 0x77521C, 0x8E2C30];  // level redup (basi)
-
-    // Tata letak (px). Subdial: SX = jarak pusatnya dari sumbu tengah, CY = pusat di bawah / di atas poros, lalu baris di
-    // dalamnya relatif ke pusat: tengah logo, baseline angka, baseline jam reset (di celah bawah cincin).
-    const SX = 64;
-    const CY = [240, 150];
-    const ROW = [-22, 15, 42];
-    const RING = 47;
-    const GAP = 42;         // setengah celah bawah cincin (derajat)
-    const INNER = 163;      // semua di dalam jari-jari ini digambar ulang, di luarnya tick yang tetap
-    const Y_DATE = [100, 264];           // saat subdial di bawah / di atas poros
-    const Y_VITAL = 322;
-    const HOUR_LEN = 95;
-    const MIN_LEN = 168;
+    const DIM = [0x1D6642, 0x8C6120, 0xA83236];  // level redup (basi / perkiraan)
+    const DA = [0x1F6B45, 0x7F5A22, 0x7E2A2D];   // busur always-on
+    const ECG = [0x502C22, 0x8A4A38, 0xD97757, 0xF2C4B4];      // gelombang jantung: ekor, tengah, kepala, titik
+    const ECG_DIM = [0x321A15, 0x522C22, 0x7A4232, 0x9E7668];  // saat jarum menit melintas
 
     var _data as FaceData;
     var _log as FaceLog;
-    var _col as Column;
     var _awake as Boolean = true;
     var _unsure as Boolean = false;  // tampil saat layar belum menyala penuh; dicek lagi tiap gambar
 
-    // Sudut jarum frame ini, dan awal menit ini (untuk isi dial yang cuma berubah tiap menit).
+    // Sudut jarum frame ini.
     var _hDeg as Float = 0.0;
     var _mDeg as Float = 0.0;
-    var _bars as Array< Array< Array<Graphics.Point2D> > >?;   // bentuk jarum jam dan menit detik ini
-    var _h0 as Float = 0.0;
+    // Awal dan akhir sapuan jarum menit selama menit ini (untuk cek jarum menimpa angka/logo/bar).
+    var _m0 as Float = 0.0;
+    var _m1 as Float = 0.0;
 
     const FRAME_MS = 50;
     const FREE_MS = 15000;
     var _sweep as Sweep;
     var _timer as Timer.Timer?;
     var _buf as Graphics.BufferedBitmap?;
-    var _ticks as Boolean = false;  // tick sudah ada di _buf
-    var _tick as Number? = null;    // waktu (detik dalam hari) isi dial terakhir dicek; null = harus dicek sekarang
+    var _tick as Number? = null;   // waktu (detik dalam hari) isi dial terakhir dicek; null = harus dicek sekarang
     // Isi terakhir yang sudah diperiksa; selama sama, kuota dan tata letak nggak dihitung ulang tiap detik.
     var _min as Number = -1;
     var _pay as String?;
     var _bat as Number = -1;
+    var _age as Number = 0;        // umur data tertua yang sedang tampil basi (detik)
     var _hr as Number?;
-    var _key as String = "";        // isi dial di _buf
-    var _age as Number = 0;         // umur data tertua yang sedang tampil basi (detik)
+    var _key as String = "";       // kosong = _buf belum berisi tick
+    // Isi tiap bagian (TOP, BOT, SUB, SUB + 1) yang seharusnya tampil dan yang sudah ada di _buf.
+    enum { TOP, BOT, SUB }
+    var _want as Array<Array?> = [null, null, null, null] as Array<Array?>;
+    var _has as Array<String> = ["", "", "", ""] as Array<String>;
+    var _need as Array<String> = ["", "", "", ""] as Array<String>;
 
     // Ekor cahaya jarum detik: TRAIL ruas @ 4 derajat (= 8 detik) tepat di luar tick menit, memudar kuadratik ke
     // hitam. Saat layar bangun ekornya tumbuh dulu selama GROW_MS.
     const TRAIL = 12;
     const GROW_MS = 800;
     var _trail as Array<Number>;
-    var _t0 as Number = 0;          // System.getTimer() saat bangun
+    var _t0 as Number = 0;         // System.getTimer() saat bangun
 
+    var _fDate as WatchUi.FontResource;
+    var _fLbl as WatchUi.FontResource;
+    var _fTag as WatchUi.FontResource;
+    var _fQuota as WatchUi.FontResource;
+    var _fQuota3 as WatchUi.FontResource;
+    var _fTilde as WatchUi.FontResource;
+    var _fHr as WatchUi.FontResource;
+    var _fBatt as WatchUi.FontResource;
+    var _fAod as WatchUi.FontResource;
+    var _fAodHr as WatchUi.FontResource;
+    var _logo as Array<WatchUi.BitmapResource>;
 
     function initialize() {
         WatchFace.initialize();
         _data = new FaceData();
         _log = new FaceLog("c", _data);
-        _col = new Column();
         _sweep = new Sweep();
         _trail = [] as Array<Number>;
         for (var i = 0; i < TRAIL; i++) {
             var k = 100 * (TRAIL - i) / TRAIL;
             _trail.add(Ink.fade(TC, k * k / 100));
         }
+        // Roboto Condensed Medium bitmap (fr165 cuma punya vektor Bold/Regular): 15 px hari+tanggal, 12 px label, 13 px tag subdial.
+        _fDate = WatchUi.loadResource(Rez.Fonts.Date) as WatchUi.FontResource;
+        _fLbl = WatchUi.loadResource(Rez.Fonts.Label) as WatchUi.FontResource;
+        _fTag = WatchUi.loadResource(Rez.Fonts.Tag) as WatchUi.FontResource;
+        _fQuota = WatchUi.loadResource(Rez.Fonts.Quota) as WatchUi.FontResource;
+        _fQuota3 = WatchUi.loadResource(Rez.Fonts.Quota3) as WatchUi.FontResource;
+        _fTilde = WatchUi.loadResource(Rez.Fonts.Tilde) as WatchUi.FontResource;
+        _fHr = WatchUi.loadResource(Rez.Fonts.Hr) as WatchUi.FontResource;
+        _fBatt = WatchUi.loadResource(Rez.Fonts.Batt) as WatchUi.FontResource;
+        _fAod = WatchUi.loadResource(Rez.Fonts.Aod) as WatchUi.FontResource;
+        _fAodHr = WatchUi.loadResource(Rez.Fonts.AodHr) as WatchUi.FontResource;
+        _logo = [
+            WatchUi.loadResource(Rez.Drawables.LogoClaude) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoClaudeDim) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoGemini) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoGeminiDim) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoCodex) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoCodexDim) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoOther) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoOtherDim) as WatchUi.BitmapResource
+        ];
     }
+
+    // ---------------------------------------------------------------- data (complication)
 
     function onShow() as Void {
         _data.show();
@@ -113,8 +143,8 @@ class T3FaceView extends WatchUi.WatchFace {
         _log.stop();
     }
 
-    function openApp(side as Number) as Boolean {
-        return _data.openApp(side);
+    function openApp() as Boolean {
+        return _data.openApp();
     }
 
     function onExitSleep() as Void {
@@ -125,14 +155,6 @@ class T3FaceView extends WatchUi.WatchFace {
         _log.wake();
         _data.findQuota();
         startSweep();
-        WatchUi.requestUpdate();
-    }
-
-    function onEnterSleep() as Void {
-        _awake = false;
-        _unsure = false;
-        stopSweep();
-        _log.sleep();
         WatchUi.requestUpdate();
     }
 
@@ -170,12 +192,19 @@ class T3FaceView extends WatchUi.WatchFace {
             try {
                 _buf = Graphics.createBufferedBitmap({:width => 2 * C, :height => 2 * C}).get() as Graphics.BufferedBitmap?;
                 _key = "";
-                _ticks = false;
                 _tick = null;
             } catch (e) {
             }
         }
         return _buf;
+    }
+
+    function onEnterSleep() as Void {
+        _awake = false;
+        _unsure = false;
+        stopSweep();
+        _log.sleep();
+        WatchUi.requestUpdate();
     }
 
     // ---------------------------------------------------------------- gambar
@@ -203,12 +232,12 @@ class T3FaceView extends WatchUi.WatchFace {
         var mf = Sweep.minute(m, s, _awake ? f : -1.0);
         _hDeg = Geo.hourDeg(h, mf);
         _mDeg = Geo.minDeg(mf);
-        _h0 = Geo.hourDeg(h, m);
-        var sec = (h * 60 + m) * 60 + (s < 0 ? 0 : s);
+        _m0 = Geo.minDeg(m);
+        _m1 = _m0 + 6.0;
 
         if (!_awake && System.getDeviceSettings().requiresBurnInProtection) {
             clear(dc);
-            drawAod(dc, m, sec);
+            drawAod(dc, m);
             _log.aod(System.getTimer() - began);
             return;
         }
@@ -216,34 +245,26 @@ class T3FaceView extends WatchUi.WatchFace {
         var buf = buffer();
         if (buf == null) {
             clear(dc);
-            drawTicks(dc);
-            drawFace(dc, sec, true);
-            _bars = null;
+            check(h * 60 + m);
+            drawDial(dc);
+            for (var i = 0; i < 4; i++) {
+                drawPart(dc, i);
+            }
         } else {
             // Isi dial cuma dicek sekali per detik; frame lain tinggal menyalin buffer.
-            if (_tick == null || sec != _tick) {
-                _tick = sec;
-                _bars = null;
-                var bd = buf.getDc();
-                if (bd has :setAntiAlias) {
-                    bd.setAntiAlias(true);
-                }
-                if (!_ticks) {
-                    clear(bd);
-                    drawTicks(bd);
-                    _ticks = true;
-                }
-                drawFace(bd, sec, false);
+            var tick = (h * 60 + m) * 60 + s;
+            if (_tick == null || tick != _tick) {
+                _tick = tick;
+                check(h * 60 + m);
             }
+            paint(buf);
             dc.drawBitmap(0, 0, buf);
             if (dc has :setAntiAlias) {
                 dc.setAntiAlias(true);
             }
         }
         drawHands(dc, _awake ? f : -1.0);
-        if (_awake) {
-            _log.frame(System.getTimer() - began, _age);
-        }
+        _log.frame(System.getTimer() - began, _age);
         if (_timer == null && buf != null && _awake && began - _t0 < FREE_MS && displayOn()) {
             WatchUi.requestUpdate();
         }
@@ -257,120 +278,276 @@ class T3FaceView extends WatchUi.WatchFace {
         dc.clear();
     }
 
-    //! Isi dial di bawah jarum (selain tick). all = gambar semuanya (dc layar tanpa buffer). Dipanggil tiap detik, jadi
-    //! kuota dan tata letak cuma dihitung saat menit, payload, atau baterai berubah; HR cukup barisnya sendiri.
-    function drawFace(dc as Graphics.Dc, sec as Number, all as Boolean) as Void {
+    //! Hitung isi dial yang seharusnya tampil. Dipanggil tiap detik, jadi kuota dan tata letak (yang mahal) cuma dihitung
+    //! saat menit, payload, atau baterai berubah.
+    function check(min as Number) as Void {
         var vit = _data.vitals();
+        var hr = vit[0];
+        var batt = vit[1];
         var pay = _data.rawPayload();
-        var min = sec / 60;
-        if (all || _key.length() == 0 || min != _min || vit[1] != _bat || !(pay == null ? _pay == null : pay.equals(_pay))) {
+        if (min != _min || batt != _bat || _key.length() == 0 || !(pay == null ? _pay == null : pay.equals(_pay))) {
             _min = min;
-            _bat = vit[1];
+            _bat = batt;
             _pay = pay;
-            if (drawInner(dc, sec, vit[0], vit[1], all)) {
-                _hr = vit[0];
-                return;
+            _hr = hr;
+            var nowM = Time.now();
+            var info = Gregorian.info(nowM, Time.FORMAT_SHORT);
+            var q = _data.quota(nowM.value());
+            var fam = _data.families();
+            var tg = _data.tags();
+            var same = fam[0] == fam[1];
+            _age = q[8];
+            want(TOP, [FaceText.dow(info.day_of_week as Number), (info.day as Number).format("%d"), hr, minuteHits(C, 103, 121, 38)]);
+            want(BOT, [batt, _age > 0 ? FaceText.age(_age) : null, minuteHits(C, 276, 288, 40)]);
+            for (var i = 0; i < 2; i++) {
+                var o = i * Dial.N;
+                want(SUB + i, [q[o], q[o + 1] == 1, q[o + 2], q[o + 3] == 1, fam[i] * 2, tg[i], same, marks(SX[i], same)]);
+            }
+        } else if (hr != _hr) {
+            _hr = hr;
+            var w = _want[TOP] as Array;
+            want(TOP, [w[0], w[1], hr, w[3]]);
+        }
+    }
+
+    function want(i as Number, v as Array) as Void {
+        _want[i] = v;
+        _need[i] = v.toString();
+    }
+
+    //! Perbarui buffer: satu bagian per frame selama jarum detik berjalan (bagian berikutnya menyusul 50 ms kemudian),
+    //! selain itu semuanya sekaligus.
+    function paint(buf as Graphics.BufferedBitmap) as Void {
+        var fresh = _key.length() == 0;
+        for (var i = 0; i < 4; i++) {
+            if (fresh || !_need[i].equals(_has[i])) {
+                var bd = buf.getDc();
+                if (fresh) {
+                    clear(bd);
+                    drawDial(bd);
+                    _key = "ok";
+                    _has = ["", "", "", ""] as Array<String>;
+                    fresh = false;
+                } else {
+                    wipe(bd, i);
+                }
+                drawPart(bd, i);
+                _has[i] = _need[i];
+                if (_timer != null) {
+                    return;
+                }
             }
         }
-        if (vit[0] != _hr) {
-            _hr = vit[0];
-            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
-            dc.fillRectangle(C - 66, Y_VITAL - 17, 132, 20);
-            _col.vitals(dc, C, Y_VITAL, _hr, _bat);
-        }
     }
 
-    //! Gambar ulang bagian dalam kalau isinya berubah; return true kalau digambar.
-    function drawInner(dc as Graphics.Dc, sec as Number, hr as Number?, batt as Number, all as Boolean) as Boolean {
-        var nowM = Time.now();
-        var now = nowM.value();
-        var info = Gregorian.info(nowM, Time.FORMAT_SHORT);
-        var dow = info.day_of_week as Number;
-        var day = info.day as Number;
-        var s = _data.slots(now);
-        var txt = [Column.resetText(s[0], FaceText.reset(s[0], now, sec, dow)), Column.resetText(s[1], FaceText.reset(s[1], now, sec, dow))];
-        var same = s[0].fam == s[1].fam;
-        var up = subdialsUp();
-        var cy = CY[up ? 1 : 0];
-        var yDate = Y_DATE[up ? 1 : 0];
-        _age = Dial.oldest(s);
-
-        var key = day + "," + batt + "," + cy + FaceText.age(_age);
-        for (var i = 0; i < 2; i++) {
-            var q = s[i];
-            key += "|" + q.fam + q.tag + q.left + q.est + q.stale + txt[i];
+    //! Hapus satu bagian. Keempatnya nggak bersinggungan satu sama lain maupun dengan tick.
+    function wipe(dc as Graphics.Dc, i as Number) as Void {
+        if (dc has :setAntiAlias) {
+            dc.setAntiAlias(true);
         }
-        if (!all && key.equals(_key)) {
-            return false;
-        }
-        _key = key;
-        if (!all) {
-            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
-            dc.fillCircle(C, C, INNER);
-        }
-        for (var i = 0; i < 2; i++) {
-            var x = C + (i == 0 ? -SX : SX);
-            drawRing(dc, x, cy, s[i]);
-            _col.draw(dc, x, cy + ROW[0], cy + ROW[1], cy + ROW[2], s[i], txt[i], same, false);
-        }
-        if (_age > 0) {
-            Ink.tracked(dc, C, yDate, _col.fLabel, [FaceText.dow(dow) + " ", day.format("%d"), " " + FaceText.ageShort(_age)], [0x8E9298, 0xDCDCD8, LV[1]], 1.0);
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        if (i >= SUB) {
+            dc.fillCircle(SX[i - SUB], C, 63);
+        } else if (i == TOP) {
+            dc.fillRectangle(C - 80, 48, 160, 76);
         } else {
-            Ink.tracked(dc, C, yDate, _col.fLabel, [FaceText.dow(dow) + " ", day.format("%d")], [0x8E9298, 0xDCDCD8], 1.0);
-        }
-        _col.vitals(dc, C, Y_VITAL, hr, batt);
-        return true;
-    }
-
-    //! Cincin sisa kuota: jalur penuh + isi warna level dari kiri bawah searah jarum jam.
-    function drawRing(dc as Graphics.Dc, x as Number, y as Number, s as Slot) as Void {
-        var from = 180.0 + GAP;
-        var span = 360.0 - 2 * GAP;
-        dc.setPenWidth(3);
-        dc.setColor(s.spent() ? 0x4A1719 : 0x26282A, Graphics.COLOR_TRANSPARENT);
-        dc.drawArc(x, y, RING, Graphics.ARC_CLOCKWISE, Ink.ciqF(from), Ink.ciqF(from + span));
-        if (s.left > 0) {
-            dc.setColor((s.stale || s.est ? DIM : LV)[Dial.level(s.left)], Graphics.COLOR_TRANSPARENT);
-            // Di bawah ~2 derajat drawArc bisa menggambar lingkaran penuh.
-            var sweep = span * s.left / 100.0;
-            dc.drawArc(x, y, RING, Graphics.ARC_CLOCKWISE, Ink.ciqF(from), Ink.ciqF(from + (sweep < 3 ? 3.0 : sweep)));
+            dc.fillRectangle(C - 50, 275, 100, 60);
         }
     }
 
-    function drawTicks(dc as Graphics.Dc) as Void {
+    function drawPart(dc as Graphics.Dc, i as Number) as Void {
+        var w = _want[i] as Array;
+        if (i == TOP) {
+            drawTop(dc, w[0] as String, w[1] as String, w[2] as Number?, w[3] as Boolean);
+        } else if (i == BOT) {
+            drawBottom(dc, w[0] as Number, w[1] as String?, w[2] as Boolean);
+        } else {
+            drawSub(dc, SX[i - SUB], w[0] as Number, w[1] as Boolean, w[2] as Number, w[3] as Boolean, w[4] as Number, w[5] as String,
+                w[6] as Boolean, w[7] as Number);
+        }
+    }
+
+    function drawDial(dc as Graphics.Dc) as Void {
         dc.setPenWidth(1);
+        dc.setColor(0x222222, Graphics.COLOR_TRANSPARENT);
+        dc.drawCircle(C, C, 193);
         dc.setColor(0x686868, Graphics.COLOR_TRANSPARENT);
         for (var i = 0; i < 60; i++) {
             if (i % 5 != 0) {
-                var a = Geo.pt(C, C, 184, i * 6);
-                var b = Geo.pt(C, C, 190, i * 6);
-                dc.drawLine(a[0], a[1], b[0], b[1]);
+                line(dc, C, C, i * 6, 184, 190);
             }
         }
         dc.setColor(0xD8D8D4, Graphics.COLOR_TRANSPARENT);
         for (var hh = 1; hh < 12; hh++) {
-            dc.fillPolygon(Ink.rect(C, C, hh * 30, hh % 3 == 0 ? 166 : 171, 184, 1.75));
+            if (hh != 3 && hh != 9) {
+                dc.fillPolygon(Ink.rect(C, C, hh * 30, hh == 6 ? 172 : 166, 183, 1.75));
+            }
         }
-        dc.fillPolygon(Ink.rect(C, C, -2.2, 164, 184, 1.5));
-        dc.fillPolygon(Ink.rect(C, C, 2.2, 164, 184, 1.5));
+        dc.fillPolygon(Ink.rect(C, C, -2.2, 160, 183, 1.5));
+        dc.fillPolygon(Ink.rect(C, C, 2.2, 160, 183, 1.5));
+        dc.setColor(TC, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(C, C - 188, 2);
     }
 
-    //! Jarum blok: halo hitam 3 px, ujung menit 10 px terakota. Pangkalnya berhenti di poros cincin, tanpa buntut.
-    //! Detik (cuma saat bangun): garis tipis + ekor cahaya di tepi.
-    //! Jarum jam dan menit cuma bergeser 0,3 px per detik, jadi bentuknya dihitung sekali per detik (_bars = null).
+    //! Subdial kuota 5 jam. v = sisa 0..100 atau -1 (nggak ada data), week = sisa mingguan,
+    //! logo = indeks _logo (0 Claude, 2 Gemini, 4 Codex, 6 Other). useTag = true saat dua slot satu
+    //! keluarga: logo kembar diganti tag 4 huruf di register subdial (keputusan juri 3/3 Opt A). mark = marks().
+    function drawSub(dc as Graphics.Dc, cx as Number, v as Number, est as Boolean, week as Number,
+            stale as Boolean, logo as Number, tag as String, useTag as Boolean, mark as Number) as Void {
+        var cy = C;
+        var r = 60;
+        var none = v < 0;
+        var lv = none ? 0 : Dial.level(v);
+        var dim = stale || est;
+
+        dc.setColor(0x0B0C0E, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx, cy, r);
+        dc.setPenWidth(2);
+        dc.setColor(0x282B30, Graphics.COLOR_TRANSPARENT);
+        dc.drawCircle(cx, cy, r);
+        dc.setPenWidth(1);
+        dc.setColor(0x15171A, Graphics.COLOR_TRANSPARENT);
+        for (var k = 0; k < 4; k++) {
+            dc.drawCircle(cx, cy, 14 + k * 7);
+        }
+
+        arc(dc, cx, cy, r - 5, 0, 100, (!none && v <= 0) ? 0x3A1214 : 0x202226, 3);
+        if (!none) {
+            arc(dc, cx, cy, r - 5, 0, 10, v <= 0 ? 0x3A1214 : 0x4A1719, 3);
+            if (v > 0) {
+                arc(dc, cx, cy, r - 5, 0, v, dim ? DIM[lv] : LV[lv], 3);
+            }
+        }
+        dc.setPenWidth(1);
+        for (var i = 0; i <= 10; i++) {
+            var big = i % 5 == 0;
+            var a = Geo.subAngle(i * 10);
+            dc.setColor((i == 1 && !none) ? 0x6E2427 : (big ? 0x808080 : 0x4A4A4A), Graphics.COLOR_TRANSPARENT);
+            if (big) {
+                // Poligon 1,6 px (mockup) lebih tipis daripada drawLine 2 px.
+                dc.fillPolygon(Ink.rect(cx, cy, a, r - 17, r - 9, 0.8));
+            } else {
+                line(dc, cx, cy, a, r - 13, r - 9);
+            }
+        }
+
+        // Angka pindah ke atas hub (dan logo/tag ke bawah) kalau jarum jam/menit menimpa kotak angka.
+        var swap = (mark & 1) != 0;
+        var markHit = (mark & 2) != 0;
+        var numY = swap ? cy - 14 : cy + 43;
+        if (useTag) {
+            // Tag 4 huruf register subdial (Roboto Condensed Medium 13 px, cap ~10 px, kecerahan ~180).
+            // Saat swap, baseline cy+35 -> tepi atas cy+25, menjaga celah >= 7 px dari titik merah cy+14.
+            var tagY = swap ? cy + 35 : cy - 23;
+            if (!(swap && markHit)) {
+                Ink.tracked(dc, cx, tagY, _fTag, [tag], [(none || stale || markHit) ? 0x5E6268 : 0xB4B8BE], 1.0);
+            }
+        } else {
+            var logoY = swap ? cy + 22 : cy - 37;
+            // Logo yang sudah pindah ke bawah dan masih tertimpa jarum disembunyikan (tepi alpha-nya
+            // membentuk halo di sekitar jarum).
+            if (!(swap && markHit)) {
+                dc.drawBitmap(cx - 9, logoY, _logo[logo + ((none || stale || markHit) ? 1 : 0)]);
+            }
+        }
+
+        if (!none) {
+            var nc = dim ? 0x7A7E84 : (v <= 30 ? LV[lv] : HC);
+            dc.setColor(nc, Graphics.COLOR_TRANSPARENT);
+            dc.fillPolygon(needle(cx, cy, Geo.subAngle(v), r - 16, 9, 2.2));
+        }
+        dc.setColor(HC, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx, cy, 3);
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx, cy, 1);
+
+        var txt = none ? "--" : v.format("%d");
+        var font = txt.length() >= 3 ? _fQuota3 : _fQuota;
+        dc.setColor(none ? 0x555555 : (dim ? 0x7A7A76 : (v <= 30 ? LV[lv] : 0xEDEDEA)), Graphics.COLOR_TRANSPARENT);
+        Ink.textB(dc, cx, numY, font, txt, Graphics.TEXT_JUSTIFY_CENTER);
+        var w = dc.getTextWidthInPixels(txt, font);
+        if (est) {
+            dc.setColor(0x8A8A8A, Graphics.COLOR_TRANSPARENT);
+            Ink.textB(dc, cx - w / 2 - 3, numY - 11, _fTilde, "~", Graphics.TEXT_JUSTIFY_RIGHT);
+        }
+        // Titik mingguan kritis di sumbu tengah subdial, tepat di bawah poros jarum (keputusan Nopal
+        // 18 Des 2026: simetris, bukan di kanan atas angka). Normal: di tengah celah poros (cy+3) dan
+        // puncak angka (~cy+25). Saat angka pindah ke atas, titik tetap di bawah poros, di atas logo (cy+22).
+        if (!none && week >= 0 && week <= 10) {
+            var dy = cy + (swap ? 12 : 14);
+            dc.setColor(0x0B0C0E, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(cx, dy, 4.5);
+            dc.setColor(LV[2], Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(cx, dy, 3.5);
+        }
+    }
+
+    //! Blok atas: hari + tanggal, HR + BPM, gelombang jantung.
+    function drawTop(dc as Graphics.Dc, dow as String, day as String, hr as Number?, dim as Boolean) as Void {
+        Ink.tracked(dc, C, 66, _fDate, [dow + " ", day], [0x9CA0A6, RH], 2.0);
+
+        var none = hr == null;
+        var hv = none ? "--" : (hr as Number).format("%d");
+        var w1 = dc.getTextWidthInPixels(hv, _fHr);
+        var w2 = Ink.trackedWidth(dc, _fLbl, "BPM", 1.6);
+        var x = C - (w1 + 5 + w2) / 2;
+        dc.setColor(none ? 0x555555 : ((hr as Number) >= 145 ? TC : 0xDCDBD6), Graphics.COLOR_TRANSPARENT);
+        Ink.textB(dc, x, 96, _fHr, hv, Graphics.TEXT_JUSTIFY_LEFT);
+        Ink.trackedAt(dc, x + w1 + 5, 96, _fLbl, "BPM", 0x8E8A86, 1.6);
+
+        var x0 = C - 36;
+        var y = 114;
+        if (none) {
+            dc.setPenWidth(1);
+            dc.setColor(0x343840, Graphics.COLOR_TRANSPARENT);
+            dc.drawLine(x0, y, x0 + 72, y);
+            dc.setColor(0x4E535C, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(x0 + 72, y, 1.5);
+            return;
+        }
+        var e1 = Ecg.STYLE == 1;
+        var p = Ecg.points(x0, 72, y, 10, e1 ? 1 : Ecg.beats(hr as Number));
+        // Warna [ekor, tengah, kepala, titik]; redup = tabel lineDim mockup (ekor diskalakan ikut #502C22).
+        var col = dim ? ECG_DIM : ECG;
+        for (var i = 2; i < p.size(); i += 2) {
+            var f = ((p[i] + p[i - 2]) / 2 - x0) / 72.0;
+            var k = (e1 || f >= 0.72) ? 2 : (f < 0.35 ? 0 : 1);
+            dc.setPenWidth(k == 2 ? 2 : 1);
+            dc.setColor(col[k], Graphics.COLOR_TRANSPARENT);
+            dc.drawLine(p[i - 2], p[i - 1], p[i], p[i + 1]);
+        }
+        dc.setColor(col[3], Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(x0 + 72, y, 2.2);
+    }
+
+    //! Blok bawah: 10 bar baterai, angka, label PWR / LOW / umur data kuota.
+    //! age = umur provider basi paling tua, null kalau nggak ada yang basi.
+    function drawBottom(dc as Graphics.Dc, v as Number, age as String?, dim as Boolean) as Void {
+        var bc = FaceText.battColor(v);
+        var lit = (v + 5) / 10;
+        lit = lit > 10 ? 10 : (lit < 1 && v > 0 ? 1 : lit);
+        var x0 = C - 36.0;
+        for (var i = 0; i < 10; i++) {
+            var lead = i == lit - 1;
+            var hh = lead ? 10.0 : 7.0;
+            var c = lead ? (bc >= 0 ? bc : 0xC8CCD2) : (i < lit ? (bc >= 0 ? bc : 0x7C8188) : 0x2E323A);
+            dc.setColor(dim ? Ink.fade(c, 45) : c, Graphics.COLOR_TRANSPARENT);
+            var bx = x0 + i * 7.6;
+            dc.fillPolygon([[bx, 282 - hh / 2], [bx + 3.6, 282 - hh / 2], [bx + 3.6, 282 + hh / 2], [bx, 282 + hh / 2]]);
+        }
+        dc.setColor(bc >= 0 ? bc : 0xB4B8BE, Graphics.COLOR_TRANSPARENT);
+        Ink.textB(dc, C, 311, _fBatt, v.format("%d"), Graphics.TEXT_JUSTIFY_CENTER);
+
+        var lbl = age != null ? age : (v <= 10 ? "LOW" : "PWR");
+        var lc = age != null ? LV[1] : (v <= 10 ? 0xE07B39 : 0x858990);
+        Ink.tracked(dc, C, 330, _fLbl, [lbl], [lc], 2.4);
+    }
+
+    //! Jarum blok H3: halo hitam 3 px, ujung menit 10 px terakota. Pangkalnya berhenti di poros
+    //! cincin, tanpa buntut. Detik (cuma saat bangun): garis tipis + ekor cahaya di tepi, seperti sapuan monitor EKG.
     function drawHands(dc as Graphics.Dc, sec as Float) as Void {
-        if (_bars == null) {
-            _bars = [bar(_hDeg, HOUR_LEN, 3.25), bar(_mDeg, MIN_LEN, 2.0)] as Array< Array< Array<Graphics.Point2D> > >;
-        }
-        var bars = _bars as Array< Array< Array<Graphics.Point2D> > >;
-        for (var i = 0; i < 2; i++) {
-            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-            dc.fillPolygon(bars[i][0]);
-            dc.setColor(RH, Graphics.COLOR_TRANSPARENT);
-            dc.fillPolygon(bars[i][1]);
-        }
-        dc.setColor(TC, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(bars[1][2]);
+        handBar(dc, _hDeg, 95, 3.25, false);
+        handBar(dc, _mDeg, 168, 2.0, true);
         if (sec >= 0) {
             dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
             dc.fillPolygon(Ink.rect(C, C, sec * 6, -26, 182, 2.4));
@@ -410,65 +587,168 @@ class T3FaceView extends WatchUi.WatchFace {
             x = nx;
             y = ny;
         }
+        // Kepala terang, sama dengan kepala gelombang jantung.
         dc.setColor(0xF2C4B4, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(C + 191 * x, C + 191 * y, 2.5);
     }
 
-    //! Bentuk satu jarum: halo hitam, badan, ujung 10 px.
-    function bar(deg as Float, len as Number, hw as Float) as Array< Array<Graphics.Point2D> > {
-        return [Ink.rect(C, C, deg, 0, len + 3, hw + 3), Ink.rect(C, C, deg, 0, len, hw), Ink.rect(C, C, deg, len - 10, len, hw)]
-            as Array< Array<Graphics.Point2D> >;
+    function handBar(dc as Graphics.Dc, deg as Float, len as Number, hw as Float, tip as Boolean) as Void {
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(Ink.rect(C, C, deg, 0, len + 3, hw + 3));
+        dc.setColor(RH, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(Ink.rect(C, C, deg, 0, len, hw));
+        if (tip) {
+            dc.setColor(TC, Graphics.COLOR_TRANSPARENT);
+            dc.fillPolygon(Ink.rect(C, C, deg, len - 10, len, hw));
+        }
     }
 
-    //! Always-on (AMOLED, requiresBurnInProtection): jarum kerangka, tanggal, dan angka kuota. Sedikit piksel menyala,
-    //! semua digeser tiap menit.
-    function drawAod(dc as Graphics.Dc, m as Number, sec as Number) as Void {
+    //! Always-on (AMOLED, requiresBurnInProtection): sedikit piksel menyala, semua digeser tiap menit.
+    //! Saat 2 slot satu keluarga, tag 4 huruf ikut tampil redup (aturan swap & sembunyi sama) supaya akun tetap
+    //! terbedakan tanpa membangunkan jam.
+    function drawAod(dc as Graphics.Dc, m as Number) as Void {
         var nowM = Time.now();
-        var now = nowM.value();
         var info = Gregorian.info(nowM, Time.FORMAT_SHORT);
-        var dow = info.day_of_week as Number;
-        var s = _data.slots(now);
+        var dow = FaceText.dow(info.day_of_week as Number);
+        var day = (info.day as Number).format("%d");
+        var q = _data.quota(nowM.value());
+        var fam = _data.families();
+        var tg = _data.tags();
+        var useTag = fam[0] == fam[1];
+        var vit = _data.vitals();
+        var hr = vit[0];
+        var batt = vit[1];
         var off = Shift.offset(m);
         var cx = C + off[0];
         var cy = C + off[1];
-        var dy = off[1];
 
-        dc.setColor(0x6A6A66, Graphics.COLOR_TRANSPARENT);
-        for (var h = 1; h < 12; h++) {
-            dc.fillPolygon(Ink.rect(cx, cy, h * 30, 173, 182, 0.75));
+        dc.setColor(0x585854, Graphics.COLOR_TRANSPARENT);
+        for (var h = 0; h < 12; h++) {
+            if (h == 0) {
+                dc.fillPolygon(Ink.rect(cx, cy, -2.2, 174, 182, 0.75));
+                dc.fillPolygon(Ink.rect(cx, cy, 2.2, 174, 182, 0.75));
+            } else {
+                dc.fillPolygon(Ink.rect(cx, cy, h * 30, 174, 182, 0.75));
+            }
         }
-        dc.fillPolygon(Ink.rect(cx, cy, -2.2, 173, 182, 0.75));
-        dc.fillPolygon(Ink.rect(cx, cy, 2.2, 173, 182, 0.75));
 
-        var same = s[0].fam == s[1].fam;
-        var up = subdialsUp();
-        var y = CY[up ? 1 : 0] + dy;
-        var yDate = Y_DATE[up ? 1 : 0] + dy;
         for (var i = 0; i < 2; i++) {
-            var x = cx + (i == 0 ? -SX : SX);
-            _col.draw(dc, x, y + ROW[0], y + ROW[1], y + ROW[2], s[i], Column.resetText(s[i], FaceText.reset(s[i], now, sec, dow)), same, true);
+            var baseX = SX[i];
+            var sx = baseX + off[0];
+            var v = q[i * Dial.N];
+            var est = q[i * Dial.N + 1] == 1;
+            var old = q[i * Dial.N + 3] == 1;
+            if (v > 0 && !old) {
+                arc(dc, sx, cy, 55, 0, v, DA[Dial.level(v)], 2);
+            }
+            // Sama dengan mode aktif: angka pindah ke atas pusat subdial kalau tertimpa jarum, tanda
+            // perkiraan "~" superskrip di kiri angka. Data basi diredupkan.
+            var mark = marks(baseX, useTag);
+            var swap = (mark & 1) != 0;
+            var ny = cy + (swap ? -14 : 43);
+            if (useTag) {
+                var ty = cy + (swap ? 35 : -23);
+                var th = (mark & 2) != 0;
+                if (!(swap && th)) {
+                    Ink.tracked(dc, sx, ty, _fTag, [tg[i]], [(v < 0 || old || th) ? 0x4A4A47 : 0x6E7278], 1.0);
+                }
+            }
+            var txt = v < 0 ? "--" : v.format("%d");
+            dc.setColor(old ? 0x585854 : 0x8E8E8A, Graphics.COLOR_TRANSPARENT);
+            Ink.textB(dc, sx, ny, _fAod, txt, Graphics.TEXT_JUSTIFY_CENTER);
+            if (est && v >= 0) {
+                dc.setColor(old ? 0x4A4A47 : 0x6E6E6A, Graphics.COLOR_TRANSPARENT);
+                Ink.textB(dc, sx - dc.getTextWidthInPixels(txt, _fAod) / 2 - 2, ny - 9, _fTilde, "~", Graphics.TEXT_JUSTIFY_RIGHT);
+            }
         }
-        _col.label(dc, cx, yDate, FaceText.dow(dow) + " " + (info.day as Number).format("%d"), 0x7A7E84);
 
-        aodHand(dc, cx, cy, _hDeg, HOUR_LEN, 3.25);
-        aodHand(dc, cx, cy, _mDeg, MIN_LEN, 2.0);
-        dc.setColor(0xA4A49E, Graphics.COLOR_TRANSPARENT);
+        Ink.tracked(dc, cx, 66 + off[1], _fDate, [dow + " " + day], [0x82868C], 2.0);
+
+        var hv = FaceText.vital(hr);
+        var hx = cx + 4;
+        var hw = dc.getTextWidthInPixels(hv, _fAodHr);
+        if (hr != null) {
+            // Titik "detak" cuma kalau ada HR; tanpa HR cukup "--".
+            dc.setColor(0x7A4232, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(hx - hw / 2 - 10, 89 + off[1], 2);
+        }
+        dc.setColor(0x7A7A76, Graphics.COLOR_TRANSPARENT);
+        Ink.textB(dc, hx, 96 + off[1], _fAodHr, hv, Graphics.TEXT_JUSTIFY_CENTER);
+
+        dc.setColor(batt <= 20 ? 0x8C6120 : 0x7A7A76, Graphics.COLOR_TRANSPARENT);
+        Ink.textB(dc, cx, 311 + off[1], _fAod, batt.format("%d"), Graphics.TEXT_JUSTIFY_CENTER);
+
+        // Jarum kerangka: garis tepi 1,5 px, isi hitam supaya menutupi busur di belakangnya.
+        aodHand(dc, cx, cy, _hDeg, 95, 3.25);
+        aodHand(dc, cx, cy, _mDeg, 168, 2.0);
+        dc.setColor(0x989892, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(cx, cy, 6.75);
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(cx, cy, 5.25);
     }
 
-    //! Jarum kerangka: garis tepi 1,5 px, isi hitam supaya menutupi yang di belakangnya.
     function aodHand(dc as Graphics.Dc, cx as Number, cy as Number, deg as Float, len as Number, hw as Float) as Void {
-        dc.setColor(0xA4A49E, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(0x989892, Graphics.COLOR_TRANSPARENT);
         dc.fillPolygon(Ink.rect(cx, cy, deg, 13.25, len + 0.75, hw + 0.75));
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         dc.fillPolygon(Ink.rect(cx, cy, deg, 14.75, len - 0.75, hw - 0.75));
     }
 
-    //! Subdial di atas poros? Selama jarum jam menunjuk ke bawah (03:30 sampai 08:30).
-    function subdialsUp() as Boolean {
-        return _h0 >= 105 && _h0 < 255;
+    // ---------------------------------------------------------------- helper gambar
+
+    function hits(boxCx as Number, top as Number, bottom as Number, halfW as Number) as Boolean {
+        return Geo.handHits(_hDeg, 95, boxCx, top, bottom, halfW) || minuteHits(boxCx, top, bottom, halfW);
+    }
+
+    //! Jarum menit merayap 6 derajat per menit: kotak dianggap tertimpa kalau kena di awal, tengah, atau akhir menit
+    //! ini, jadi tata letaknya cuma bisa berubah saat menit berganti.
+    function minuteHits(boxCx as Number, top as Number, bottom as Number, halfW as Number) as Boolean {
+        return Geo.handHits(_m0, 168, boxCx, top, bottom, halfW) || Geo.handHits(_m0 + 3.0, 168, boxCx, top, bottom, halfW)
+            || Geo.handHits(_m1, 168, boxCx, top, bottom, halfW);
+    }
+
+    //! Jarum di atas satu subdial: bit 1 = menimpa angka (angka dan logo/tag bertukar tempat), bit 2 = menimpa
+    //! logo/tag di tempatnya sekarang.
+    function marks(cx as Number, useTag as Boolean) as Number {
+        var swap = hits(cx, C + 20, C + 50, 24);
+        var hit = useTag ? hits(cx, C + (swap ? 24 : -34), C + (swap ? 37 : -21), 20)
+            : hits(cx, C + (swap ? 22 : -37), C + (swap ? 40 : -19), 12);
+        return (swap ? 1 : 0) + (hit ? 2 : 0);
+    }
+
+    //! Jarum subdial: trapesium dari ekor (lebar 2*hw) ke ujung selebar 2*TIP_HW. Ujung runcing murni
+    //! (segitiga) hilang ditelan anti-alias di sudut diagonal.
+    const TIP_HW = 0.6;
+    function needle(cx as Numeric, cy as Numeric, deg as Numeric, len as Numeric, tail as Numeric, hw as Numeric) as Array<Graphics.Point2D> {
+        var a = Math.toRadians(deg.toFloat());
+        var dx = Math.sin(a);
+        var dy = -Math.cos(a);
+        var bx = cx - dx * tail;
+        var by = cy - dy * tail;
+        var tx = cx + dx * len;
+        var ty = cy + dy * len;
+        return [
+            [bx - dy * hw, by + dx * hw],
+            [tx - dy * TIP_HW, ty + dx * TIP_HW],
+            [tx + dy * TIP_HW, ty - dx * TIP_HW],
+            [bx + dy * hw, by - dx * hw]
+        ] as Array<Graphics.Point2D>;
+    }
+
+    function line(dc as Graphics.Dc, cx as Numeric, cy as Numeric, deg as Numeric, r0 as Numeric, r1 as Numeric) as Void {
+        var p0 = Geo.pt(cx, cy, r0, deg);
+        var p1 = Geo.pt(cx, cy, r1, deg);
+        dc.drawLine(p0[0], p0[1], p1[0], p1[1]);
+    }
+
+    //! Busur skala subdial dari persen p0 ke p1 (searah jarum jam).
+    function arc(dc as Graphics.Dc, cx as Numeric, cy as Numeric, r as Numeric, p0 as Numeric, p1 as Numeric, color as Number, w as Number) as Void {
+        if (p1 <= p0) {
+            return;
+        }
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(w);
+        dc.drawArc(cx, cy, r, Graphics.ARC_CLOCKWISE, Ink.ciqF(Geo.subAngle(p0)), Ink.ciqF(Geo.subAngle(p1)));
     }
 }
 
@@ -480,10 +760,14 @@ class T3FaceDelegate extends WatchUi.WatchFaceDelegate {
         _view = view;
     }
 
-    //! Tahan (touch and hold) angka kuota = detail provider itu, tahan di tempat lain dalam dial = app T3 Gauge.
+    //! Tahan (touch and hold) di area dial (r <= 150 dari pusat) membuka app T3 Gauge.
     function onPress(e as WatchUi.ClickEvent) as Boolean {
         var xy = e.getCoordinates();
-        var side = Press.side(xy[0], xy[1]);
-        return side == Press.OUTSIDE ? false : _view.openApp(side);
+        var dx = xy[0] - 195;
+        var dy = xy[1] - 195;
+        if (dx * dx + dy * dy > 150 * 150) {
+            return false;
+        }
+        return _view.openApp();
     }
 }

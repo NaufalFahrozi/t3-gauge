@@ -2,51 +2,70 @@
 """
 Draw-time benchmark of the watch faces (Windows only), identical for any commit, so two versions can be compared.
 
-  python docs/tools/bench_faces.py <commit or "."> [<commit or "."> ...]
+  python docs/tools/bench_faces.py [caliber|halo] <commit or "."> [<commit or "."> ...]
 
-Every face is built with the same sample payload and runs in the simulator. The versions take turns (3 passes); per step the median of the pass averages is
-printed, with the lowest and highest:
-  full   everything from scratch (Caliber: dial buffer redrawn)
-  tick   one ordinary frame with nothing changed (Caliber: 20 per second while awake)
-  aod    one always-on frame
+Every version is built with the same sample data and the compiler flags of watch/build.mjs, and runs in the simulator. The versions
+take turns (PASSES passes); per step the median of the pass averages is printed, with the lowest and highest:
+  full     one frame drawn from scratch
+  frame    one ordinary frame with nothing changed (Caliber draws 20 per second while awake, Halo one per second)
+  wake     the slowest single frame after a sleep in which the minute and one quota number changed
+  wake-all the same, after a sleep in which everything changed (both quotas, battery, heart rate, hands on other spots)
+  total    all frames of that last wake together
+  aod      one always-on frame
 Simulator milliseconds are only comparable with other simulator runs, not with the watch.
 """
-import io
 import re
-import shutil
 import subprocess
 import sys
-import tarfile
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import capture_sim as cs  # noqa: E402
 
-ROUNDS = 12
-REPS = (3, 15, 4)  # full, tick, aod per callback; more trips the watchdog
+ROUNDS = 20
+WAKE_FRAMES = 5
+REPS = (2, 12, 0, 0, 0, 0, 2)  # per callback; more trips the watchdog
 PASSES = 3
+STEPS = ("full", "frame", "wake", "wake-all", "total", "aod")
 BENCH = """
     var _bn as Number = 0;
-    var _bs as Array<Number> = [0, 0, 0];
+    var _bs as Array<Number> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
     function onUpdate(dc as Graphics.Dc) as Void {
-        // One step per callback, otherwise the watchdog kills the face.
-        if (_bn < 3 * ROUNDS) {
-            var k = _bn % 3;
-            _awake = k < 2;
-            if (k > 0) { draw1(dc); }
-            var t = System.getTimer();
-            for (var r = 0; r < [REPS][k]; r++) {
-                FRESH
+        // One step per callback, otherwise the watchdog kills the face: 0 full, 1 frame, 2 settle, 3 wake, 4 settle, 5 wake-all, 6 aod.
+        if (_bn < 7 * ROUNDS) {
+            var k = _bn % 7;
+            _awake = k < 6;
+            if (k == 3 || k == 5) {
+                // The frames a real wake would show. The simulator clock ticks in ~16 ms, so the mean per frame position over all
+                // rounds is used, never the maximum of single readings.
+                Sample.set(k == 3 ? 2 : 0);
+                WAKE
+                for (var r = 0; r < FRAMES; r++) {
+                    var t0 = System.getTimer();
+                    draw1(dc);
+                    var at = (k == 3 ? 3 : 3 + FRAMES) + r;
+                    _bs[at] = _bs[at] + System.getTimer() - t0;
+                }
+            } else {
+                Sample.set(k == 4 ? 1 : 0);
+                SETTLE
                 draw1(dc);
+                var t = System.getTimer();
+                for (var r = 0; r < [REPS][k]; r++) {
+                    FRESH
+                    draw1(dc);
+                }
+                var at = k == 6 ? 2 : (k < 2 ? k : 19);
+                _bs[at] = _bs[at] + System.getTimer() - t;
             }
-            _bs[k] = _bs[k] + System.getTimer() - t;
             _awake = true;
             _bn++;
-            if (_bn == 3 * ROUNDS) {
-                var st = System.getSystemStats();
-                System.println("BENCH " + _bs[0] + " " + _bs[1] + " " + _bs[2] + " " + st.usedMemory + " " + st.totalMemory);
+            if (_bn == 7 * ROUNDS) {
+                var s = "BENCH " + System.getSystemStats().usedMemory;
+                for (var i = 0; i < 3 + 2 * FRAMES; i++) { s += " " + _bs[i]; }
+                System.println(s);
             }
             WatchUi.requestUpdate();
             return;
@@ -59,40 +78,40 @@ BENCH = """
 
 
 def build(rev: str, kind: str, sdk: Path, key: str) -> Path:
-    _, folder, _, view_file, _ = cs.FACES[kind]
-    vdir = cs.TEMP_ROOT / "variants" / f"bench_{kind}"
-    shutil.rmtree(vdir, ignore_errors=True)
-    vdir.mkdir(parents=True)
-    parts = [folder, "face-shared", "shared"]
-    if rev == ".":
-        for p in parts:
-            shutil.copytree(cs.REPO / p, vdir / p)
-    else:
-        tar = subprocess.run(["git", "archive", rev, *parts], cwd=cs.REPO, capture_output=True, check=True).stdout
-        tarfile.open(fileobj=io.BytesIO(tar)).extractall(vdir, filter="data")
+    face = cs.face_tree(rev, kind, cs.TEMP_ROOT / "variants" / f"bench_{kind}")
     now = int(time.time())
-    (vdir / "sample").mkdir()
-    (vdir / "sample" / "Sample.mc").write_text(
+    pay = lambda a, b: f'"3|{now}|0|CLAU|{now}|{a}|{now + 8040}|78|{now + 277200}|1|GEMI|{now}|{b}|{now + 16200}|75|{now + 518400}"'  # noqa: E731
+    # Rows: start, everything different, one number and the minute different.
+    (face / "source-sample" / "Sample.mc").write_text(
         "import Toybox.Lang;\n\nmodule Sample {\n"
-        f'    const PAYLOAD = "3|{now}|0|CLAU|{now}|42|{now + 8040}|78|{now + 277200}|1|GEMI|{now}|12|{now + 16200}|75|{now + 518400}";\n'
-        "    const HR = 62;\n    const BATT = 78;\n    const CLOCK = 1009;\n    const SEC = 36;\n    const FORCE = true;\n}\n", encoding="utf-8")
-    view = vdir / folder / "source" / view_file
+        f"    const ROWS = [[{pay(42, 12)}, 62, 78, 1009], [{pay(75, 93)}, 96, 64, 1146], [{pay(43, 12)}, 62, 78, 1010]];\n"
+        "    var PAYLOAD as String = \"\";\n    var HR as Number = 62;\n    var BATT as Number = 78;\n    var CLOCK as Number = 1009;\n"
+        "    const SEC = 36;\n    const FORCE = true;\n"
+        "    function set(i as Number) as Void {\n        var r = ROWS[i] as Array;\n        PAYLOAD = r[0] as String;\n"
+        "        HR = r[1] as Number;\n        BATT = r[2] as Number;\n        CLOCK = r[3] as Number;\n    }\n}\n", encoding="utf-8")
+    view = face / "source" / cs.FACES[kind][3]
     txt = view.read_text(encoding="utf-8")
     head = "    function onUpdate(dc as Graphics.Dc) as Void {\n"
     assert txt.count(head) == 1
-    fresh = 'if (k == 0) { _key = ""; _tick = null; }' if kind == "caliber" else ""
-    view.write_text(txt.replace(head, BENCH.replace("FRESH", fresh).replace("ROUNDS", str(ROUNDS)).replace("REPS", ", ".join(map(str, REPS))).lstrip("\n")), encoding="utf-8")
-    shutil.copy2(vdir / folder / "manifest.xml", vdir)
-    (vdir / "monkey.jungle").write_text(f"project.manifest = manifest.xml\nbase.sourcePath = {folder}/source;sample;face-shared;shared\n"
-                                        f"base.resourcePath = {folder}/resources\n", encoding="utf-8")
+    cal = kind == "caliber"
+    bench = BENCH
+    for a, b in (("FRESH", 'if (k == 0) { _key = ""; _tick = null; }' if cal else ""),
+                 # A running sweep timer (never started here) is what onExitSleep leaves behind.
+                 ("WAKE", "_timer = new Timer.Timer(); _tick = null;" if cal else ""),
+                 ("SETTLE", "_timer = null; _tick = null;" if cal else ""),
+                 ("ROUNDS", str(ROUNDS)), ("REPS", ", ".join(map(str, REPS))), ("FRAMES", str(WAKE_FRAMES))):
+        bench = bench.replace(a, b)
+    view.write_text(txt.replace(head, bench.lstrip("\n")), encoding="utf-8")
     prg = cs.TEMP_ROOT / "bin" / f"bench_{kind}_{re.sub(r'[^0-9a-zA-Z]', '_', rev)}.prg"
-    cs.build_variant(sdk, key, vdir, prg)
+    cs.build_variant(sdk, key, face, prg)
     return prg
 
 
 def main() -> None:
+    args = sys.argv[1:]
+    kinds = [args.pop(0)] if args and args[0] in cs.FACES else list(cs.FACES)
     sdk, key = cs.read_sdk(), cs.read_dev_key()
-    jobs = [(rev, kind, build(rev, kind, sdk, key)) for kind in cs.FACES for rev in sys.argv[1:] or ["."]]
+    jobs = [(rev, kind, build(rev, kind, sdk, key)) for kind in kinds for rev in args or ["."]]
     subprocess.run(["taskkill", "/IM", "simulator.exe", "/F"], capture_output=True)
     sim = subprocess.Popen([str(sdk / "bin" / "simulator.exe")])
     try:
@@ -106,13 +125,15 @@ def main() -> None:
             for line in run.stdout:
                 if line.startswith("BENCH"):
                     v = list(map(int, line.split()[1:]))
-                    res.setdefault((kind, rev), []).append([v[k] / (ROUNDS * REPS[k]) for k in range(3)] + [v[3] / 1024])
+                    w, wa = v[4:4 + WAKE_FRAMES], v[4 + WAKE_FRAMES:]
+                    res.setdefault((kind, rev), []).append([v[1] / (ROUNDS * REPS[0]), v[2] / (ROUNDS * REPS[1]), max(w) / ROUNDS, max(wa) / ROUNDS,
+                                                            sum(wa) / ROUNDS, v[3] / (ROUNDS * REPS[6]), v[0] / 1024])
                     break
                 if "rror" in line or "crash" in line:
                     print("  sim:", line.strip())
         for (kind, rev), rows in res.items():
-            cells = [f"{n} {sorted(c)[len(c) // 2]:5.1f} ms ({min(c):.1f}-{max(c):.1f})" for n, c in zip(("full", "tick", "aod"), zip(*rows))]
-            print(f"{kind:8} {rev:8} " + "  ".join(cells) + f"  heap {rows[-1][3]:.1f} KB  ({len(rows)} passes)")
+            cells = [f"{n} {sorted(c)[len(c) // 2]:.1f} ({min(c):.1f}-{max(c):.1f})" for n, c in zip(STEPS, zip(*rows))]
+            print(f"{kind:8} {rev:8} " + "  ".join(cells) + f"  heap {rows[-1][6]:.1f} KB  ({len(rows)} passes)")
     finally:
         subprocess.run(["taskkill", "/IM", "simulator.exe", "/F"], capture_output=True)
         sim.wait(timeout=10)

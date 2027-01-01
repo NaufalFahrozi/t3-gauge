@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-(:test)
+(:test :appOnly)
 function test_usable_weekRules(logger as Logger) as Boolean {
     var now = 1000;
     var s = [20, 2000];
@@ -17,7 +17,7 @@ function test_usable_weekRules(logger as Logger) as Boolean {
 }
 
 //! Payload watch face: bidang 5 jam diisi limit mingguan kalau mingguan yang menentukan.
-(:test)
+(:test :appOnly)
 function test_quota_encodeWeekRules(logger as Logger) as Boolean {
     var p0 = { "d" => "g", "n" => "MAIN", "k" => 900, "s" => [0, 0], "w" => [100, 9000] };
     var p1 = { "d" => "g", "n" => "ULTR", "k" => 900, "w" => [57, 8000] };

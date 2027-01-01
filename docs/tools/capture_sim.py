@@ -20,6 +20,7 @@ simulator.ini is backed up, set to UseHttpsRequirements=0 for the local http ser
 Needs watch/.env with CIQ_DEV_KEY, Python with opencv-python, numpy and Pillow, and Node.
 Uses only sample numbers, never real usage. Close the simulator first (it is restarted).
 """
+import io
 import ctypes
 from ctypes import wintypes
 import os
@@ -27,6 +28,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
 from pathlib import Path
 
@@ -208,21 +210,12 @@ def build_face_sample(state: str, out_prg: Path, kind: str = "caliber", clock: s
 
 def build_face_aod_variant(sdk: Path, dev_key: str, out_prg: Path, kind: str = "caliber") -> None:
     """Build a temporary watch face variant forced into Always-On (sleep) mode with normal sample data."""
-    _, folder, _, view_file, clock = FACES[kind]
-    vdir = TEMP_ROOT / "variants" / f"{kind}_aod"
-    if vdir.exists():
-        shutil.rmtree(vdir)
-    vdir.mkdir(parents=True)
-    shutil.copy2(REPO / folder / "manifest.xml", vdir / "manifest.xml")
-    shutil.copytree(REPO / folder / "source", vdir / "source")
-    shutil.copytree(REPO / folder / "resources", vdir / "resources")
-    shutil.copytree(REPO / "face-shared", vdir / "face-shared")
-    shutil.copytree(REPO / "shared", vdir / "shared")
+    _, _, _, view_file, clock = FACES[kind]
+    vdir = face_tree(".", kind, TEMP_ROOT / "variants" / f"{kind}_aod")
 
     now = int(time.time())
     payload = f"2|{now}|{now}|42|{now + 134 * 60}|63|{now + 4620 * 60}|{now}|12|{now + 270 * 60}|5|{now + 8640 * 60}"
     sdir = vdir / "source-sample"
-    sdir.mkdir(parents=True)
     (sdir / "Sample.mc").write_text(
         "import Toybox.Lang;\n\nmodule Sample {\n"
         f'    const PAYLOAD = "{payload}";\n'
@@ -241,13 +234,29 @@ def build_face_aod_variant(sdk: Path, dev_key: str, out_prg: Path, kind: str = "
     vtxt = vtxt.replace("    var _awake as Boolean = true;", "    var _awake as Boolean = false;", 1)
     view_mc.write_text(vtxt, encoding="utf-8")
 
-    (vdir / "monkey.jungle").write_text(
-        "project.manifest = manifest.xml\n"
-        "base.sourcePath = source;source-sample;face-shared;shared\n"
-        "base.resourcePath = resources\n",
-        encoding="utf-8",
-    )
     build_variant(sdk, dev_key, vdir, out_prg)
+
+
+def face_tree(rev: str, kind: str, vdir: Path) -> Path:
+    """Copy one face (sources, shared code, resources) from a commit, or from the working tree when rev is ".", into vdir, with
+    its own jungle reading sample data from <face>/source-sample. Returns the face folder."""
+    folder = FACES[kind][1]
+    shutil.rmtree(vdir, ignore_errors=True)
+    vdir.mkdir(parents=True)
+    parts = [folder, "face-shared", "shared"]
+    if rev == ".":
+        for p in parts:
+            shutil.copytree(REPO / p, vdir / p, ignore=shutil.ignore_patterns("source-sample", "sample.jungle"))
+    else:
+        tar = subprocess.run(["git", "archive", rev, *parts], cwd=REPO, capture_output=True, check=True).stdout
+        tarfile.open(fileobj=io.BytesIO(tar)).extractall(vdir, filter="data")
+    face = vdir / folder
+    jungle = face / "monkey.jungle"
+    txt = jungle.read_text(encoding="utf-8")
+    assert "source-default" in txt
+    jungle.write_text(txt.replace("source-default", "source-sample"), encoding="utf-8")
+    (face / "source-sample").mkdir()
+    return face
 
 
 def build_variant(sdk: Path, dev_key: str, vdir: Path, out_prg: Path) -> None:

@@ -32,27 +32,3 @@ function test_age_short_text(logger as Logger) as Boolean {
     return FaceText.ageShort(1800).equals("30M") && FaceText.ageShort(3599).equals("59M") && FaceText.ageShort(3600).equals("1H")
         && FaceText.ageShort(86399).equals("23H") && FaceText.ageShort(86400).equals("1D");
 }
-
-//! Hari cuma ditulis kalau reset-nya bukan hari ini (Jumat 23:30 + 2 jam = Sabtu, + 4 hari = Selasa).
-(:test)
-function test_reset_text(logger as Logger) as Boolean {
-    var s = new Slot();
-    var now = 1000000;
-    var at = 23 * 3600 + 1800;
-    var none = FaceText.reset(s, now, at, 6);
-    s.reset = now + 600;
-    var today = FaceText.reset(s, now, at, 6);
-    s.reset = now + 7200;
-    var sat = FaceText.reset(s, now, at, 6);
-    s.reset = now + 4 * 86400;
-    var tue = FaceText.reset(s, now, at, 6);
-    logger.debug("" + none + today + sat + tue);
-    return none[0].equals("") && today[0].equals("23:40") && today[1].equals("") && sat[0].equals("01:30") && sat[1].equals("SAT")
-        && tue[0].equals("23:30") && tue[1].equals("TUE");
-}
-
-(:test)
-function test_press_side(logger as Logger) as Boolean {
-    return Press.side(117, 185) == 0 && Press.side(273, 220) == 1 && Press.side(195, 195) == Press.APP
-        && Press.side(195, 100) == Press.APP && Press.side(150, 90) == Press.APP && Press.side(5, 195) == Press.OUTSIDE;
-}

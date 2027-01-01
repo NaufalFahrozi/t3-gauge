@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { activeFace, drainBy, laptopStates, mergeSamples, parseFaceLine, parseFaceLogs, summarizeFaces, tagSamples } from './telemetry.mjs';
 
 const H = 3600;
-const line = (f, k, ts, v = []) => `F1,${f},${k},${ts},1.1.0,800,0${k === 'S' ? '' : `,${[...v, ...Array(15).fill(0)].slice(0, 15).join(',')}`}`;
+const line = (f, k, ts, v = []) => `F1,${f},${k},${ts},1.1.0,800,0${k === 'S' ? '' : `,${[...v, ...Array(16).fill(0)].slice(0, 16).join(',')}`}`;
 // Caliber jam 0-4, lalu Halo jam 5 tanpa penutup, mulai lagi jam 8.
 const log = [line('c', 'S', 1000 * H), line('c', 'H', 1002 * H, [2 * H, 10, 100, 110, 30, 1900, 205, 40, 90, 120, 50, 2, 45, 80, 0]),
   line('c', 'E', 1004 * H, [2 * H, 30, 300, 100, 40, 5700, 185, 60, 70, 100, 52, 0, 0, 60, 1]), line('h', 'S', 1005 * H), line('h', 'S', 1008 * H)];

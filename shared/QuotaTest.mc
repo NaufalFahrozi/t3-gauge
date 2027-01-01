@@ -19,6 +19,7 @@ function sameArray(a as Array<Number>?, b as Array<Number>?) as Boolean {
 }
 
 //! Claude punya k sendiri; Gemini tanpa k (fallback ke t), mingguan Gemini nggak ada.
+(:appOnly)
 function sampleSnap() as Dictionary {
     return {
         "t" => 1000,
@@ -27,7 +28,7 @@ function sampleSnap() as Dictionary {
     };
 }
 
-(:test)
+(:test :appOnly)
 function test_encode_decode_roundtrip(logger as Logger) as Boolean {
     var s = Quota.encode(sampleSnap(), 0);
     logger.debug("payload = " + s);
@@ -40,7 +41,7 @@ function test_encode_decode_roundtrip(logger as Logger) as Boolean {
         && Quota.encode(null, 0).equals("");
 }
 
-(:test)
+(:test :appOnly)
 function test_encode_slots_multi_provider_and_tags(logger as Logger) as Boolean {
     var snap = { "t" => 2000 };
     var p0 = { "d" => "g", "n" => "MAIN", "k" => 1990, "s" => [42, 3000], "w" => [95, 9000] };
@@ -57,7 +58,7 @@ function test_encode_slots_multi_provider_and_tags(logger as Logger) as Boolean 
 }
 
 //! Provider hilang: k = t, window -1|0; k 0 di payload (app/encoder lain) juga jatuh ke t.
-(:test)
+(:test :appOnly)
 function test_encode_missing_provider(logger as Logger) as Boolean {
     var s = Quota.encode({ "t" => 500, "c" => { "k" => 0, "s" => [10, 0] } }, 0);
     return s.equals("3|500|0|CLAU|500|10|0|-1|0|1|GEMI|500|-1|0|-1|0")
@@ -109,7 +110,7 @@ function test_age_future_is_zero(logger as Logger) as Boolean {
         && Quota.age(400, 1000) == 600;
 }
 
-(:test)
+(:test :appOnly)
 function test_public_value(logger as Logger) as Boolean {
     return Quota.publicValue(42, 2000, 1000, 1500) == 58
         && Quota.publicValue(42, 1200, 1000, 1500) == 100

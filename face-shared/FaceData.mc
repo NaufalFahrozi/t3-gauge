@@ -12,8 +12,6 @@ import Toybox.System;
 //! nggak ditaruh di shared/ yang ikut dikompilasi app).
 class FaceData {
     const LABEL = "T3 Gauge data";
-    //! Label complication publik slot kiri/kanan (watch/resources/strings/strings.xml).
-    const SLOT_LABEL = ["T3 Claude 5h", "T3 Gemini 5h"];
 
     var _qId as Complications.Id?;
     var _payload as String?;
@@ -25,7 +23,7 @@ class FaceData {
     var calls as Number = 0;   // callback complication sejak catatan terakhir (FaceLog)
     var errs as Number = 0;    // kegagalan complication sejak catatan terakhir (FaceLog)
 
-    // Hasil urai payload terakhir (slots()).
+    // Hasil urai payload terakhir (parse()).
     var _from as String?;
     var _parsed as Boolean = false;
     var _d as Array<Number>?;
@@ -133,46 +131,19 @@ class FaceData {
         return null;
     }
 
-    //! Tahan lama di watch face (WatchFaceDelegate.onPress): buka app T3 Gauge. side 0/1 = langsung ke detail provider
-    //! slot kiri/kanan, lewat complication publik slot itu (app membaca :launchedFromComplication); -1 = halaman utama.
-    function openApp(side as Number) as Boolean {
+    //! Tahan lama di watch face: buka app penerbit complication kuota (WatchFaceDelegate.onPress).
+    function openApp() as Boolean {
         findQuota();
         if (_qId == null) {
             return false;
         }
-        var slot = side >= 0 ? slotId(side) : null;
-        if (slot != null && exitTo(slot)) {
-            return true;
-        }
-        return exitTo(_qId as Complications.Id);
-    }
-
-    function exitTo(id as Complications.Id) as Boolean {
         try {
-            Complications.exitTo(id);
+            Complications.exitTo(_qId as Complications.Id);
             return true;
         } catch (e) {
             errs++;
             return false;  // AppNotInstalledException dll.
         }
-    }
-
-    //! Complication publik slot kiri/kanan milik app T3 Gauge, null kalau nggak ketemu.
-    function slotId(side as Number) as Complications.Id? {
-        try {
-            var it = Complications.getComplications();
-            var c = it.next();
-            while (c != null) {
-                var lbl = c.longLabel;
-                if (c.getType() == Complications.COMPLICATION_TYPE_INVALID && lbl instanceof String && SLOT_LABEL[side].equals(lbl)) {
-                    return c.complicationId;
-                }
-                c = it.next();
-            }
-        } catch (e) {
-            errs++;
-        }
-        return null;
     }
 
     //! Payload aktif (complication privat atau data contoh --sample).
@@ -184,8 +155,8 @@ class FaceData {
         return payload;
     }
 
-    //! Dua slot siap gambar. Payload cuma diurai ulang kalau isinya berubah. now = detik Unix.
-    function slots(now as Number) as Array<Slot> {
+    //! Payload cuma diurai ulang kalau isinya berubah.
+    function parse() as Void {
         var p = rawPayload();
         if (!_parsed || !(p == null ? _from == null : p.equals(_from))) {
             _d = Quota.decode(p);
@@ -194,7 +165,25 @@ class FaceData {
             _from = p;
             _parsed = true;
         }
-        return Dial.slots(_d, _fam, _tag, now);
+    }
+
+    //! Kuota per provider (Dial.quota): [sisa 5h, perkiraan, sisa 7d, basi] x slot 0, slot 1 + umur
+    //! provider basi paling tua. now = detik Unix.
+    function quota(now as Number) as Array<Number> {
+        parse();
+        return Dial.quota(_d, now);
+    }
+
+    //! Kode keluarga [f0, f1] (0 Claude, 1 Gemini, 2 Codex, 3 lain) untuk dua slot watch face.
+    function families() as Array<Number> {
+        parse();
+        return _fam;
+    }
+
+    //! Tag 1..4 karakter [l0, l1] (mis. MAIN/ULTR) untuk dua slot saat satu keluarga.
+    function tags() as Array<String> {
+        parse();
+        return _tag;
     }
 
     //! [HR (null kalau nggak ada / <= 0), baterai 0..100]. Baterai jatuh ke System kalau complication kosong.

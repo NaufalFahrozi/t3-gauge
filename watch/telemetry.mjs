@@ -2,7 +2,7 @@
 
 export const FACES = { c: 'Caliber', h: 'Halo' };
 const COLS = ['sec', 'wakes', 'awakeSec', 'aodDraws', 'aodMs', 'frames', 'avgMs10', 'firstMs', 'firstMaxMs', 'maxMs', 'peakKb',
-  'staleWakes', 'maxAgeMin', 'callbacks', 'errors'];
+  'staleWakes', 'maxAgeMin', 'callbacks', 'errors', 'slowWakes'];
 /** Dua sampel baterai lebih jauh dari ini nggak dipasangkan: bisa menyembunyikan sesi cas. */
 const MAX_GAP_SEC = 3 * 3600;
 
@@ -76,7 +76,7 @@ export function summarizeFaces(rows) {
   const lastOf = {};
   for (const r of rows) {
     const f = (out[r.face] ??= { versions: [], hours: 0, starts: 0, abrupt: 0, wakes: 0, awakeSec: 0, frames: 0, drawMs: 0, firstMs: 0,
-      firstMaxMs: 0, maxMs: 0, aodDraws: 0, aodMs: 0, peakKb: 0, staleWakes: 0, maxAgeMin: 0, callbacks: 0, errors: 0 });
+      firstMaxMs: 0, maxMs: 0, aodDraws: 0, aodMs: 0, peakKb: 0, staleWakes: 0, maxAgeMin: 0, callbacks: 0, errors: 0, slowWakes: 0 });
     if (!f.versions.includes(r.ver)) f.versions.push(r.ver);
     if (r.kind === 'S') {
       f.starts += 1;
@@ -86,7 +86,7 @@ export function summarizeFaces(rows) {
       f.drawMs += (r.avgMs10 / 10) * r.frames;
       f.firstMs += r.firstMs * r.wakes;
       f.aodMs += r.aodMs * r.aodDraws;
-      for (const k of ['wakes', 'awakeSec', 'frames', 'aodDraws', 'staleWakes', 'callbacks', 'errors']) f[k] += r[k];
+      for (const k of ['wakes', 'awakeSec', 'frames', 'aodDraws', 'staleWakes', 'callbacks', 'errors', 'slowWakes']) f[k] += r[k];
       for (const k of ['firstMaxMs', 'maxMs', 'peakKb', 'maxAgeMin']) f[k] = Math.max(f[k], r[k]);
     }
     lastOf[r.face] = r.kind;

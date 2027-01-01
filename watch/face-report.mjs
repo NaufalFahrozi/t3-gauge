@@ -118,6 +118,7 @@ function print(r) {
     console.log(`${name} v${f.versions.join(', ')}: dipakai ${n(f.hours, 1)} jam, ${f.starts}x mulai, ${f.abrupt}x berhenti nggak wajar`);
     console.log(`  Bangun      ${perDay(f.wakes)}x/hari, ${perDay(f.awakeSec / 60)} menit/hari`);
     console.log(`  Gambar      ${n(f.fps, 1)} fps, rata-rata ${n(f.avgMs, 1)} ms; frame pertama ${n(f.avgFirstMs)} ms (maks ${f.firstMaxMs}); terberat ${f.maxMs} ms`);
+    console.log(`  Tersendat   ${f.slowWakes} dari ${f.wakes} bangun punya gambar > 200 ms (Caliber v1.0.1: 21 dari 69)`);
     console.log(`  Always-on   ${f.aodDraws} gambar, rata-rata ${n(f.avgAodMs)} ms`);
     console.log(`  Memori      puncak ${f.peakKb} KB dari 128`);
     console.log(`  Data lama   ${f.staleWakes} dari ${f.wakes} bangun, paling tua ${f.maxAgeMin} menit`);
