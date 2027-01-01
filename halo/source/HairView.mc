@@ -46,7 +46,7 @@ class HairView extends WatchUi.WatchFace {
     var _fNum as WatchUi.FontResource;
     var _fVital as WatchUi.FontResource;
     var _fLbl as WatchUi.FontResource;
-    var _logo as Array<WatchUi.BitmapResource>;
+    var _logo as Array<WatchUi.BitmapResource?> = new [12] as Array<WatchUi.BitmapResource?>;
 
     function initialize() {
         WatchFace.initialize();
@@ -58,20 +58,27 @@ class HairView extends WatchUi.WatchFace {
         _fNum = WatchUi.loadResource(Rez.Fonts.Num) as WatchUi.FontResource;
         _fVital = WatchUi.loadResource(Rez.Fonts.Vital) as WatchUi.FontResource;
         _fLbl = WatchUi.loadResource(Rez.Fonts.Label) as WatchUi.FontResource;
-        _logo = [
-            WatchUi.loadResource(Rez.Drawables.LogoClaude) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoClaudeDim) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoClaudeCrit) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoGemini) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoGeminiDim) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoGeminiCrit) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoCodex) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoCodexDim) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoCodexCrit) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoOther) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoOtherDim) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoOtherCrit) as WatchUi.BitmapResource
-        ];
+    }
+
+    //! Logo dimuat saat pertama dipakai: biasanya cuma dua keluarga provider yang tampil.
+    function logo(i as Number) as WatchUi.BitmapResource {
+        if (_logo[i] == null) {
+            _logo[i] = WatchUi.loadResource([
+                Rez.Drawables.LogoClaude,
+                Rez.Drawables.LogoClaudeDim,
+                Rez.Drawables.LogoClaudeCrit,
+                Rez.Drawables.LogoGemini,
+                Rez.Drawables.LogoGeminiDim,
+                Rez.Drawables.LogoGeminiCrit,
+                Rez.Drawables.LogoCodex,
+                Rez.Drawables.LogoCodexDim,
+                Rez.Drawables.LogoCodexCrit,
+                Rez.Drawables.LogoOther,
+                Rez.Drawables.LogoOtherDim,
+                Rez.Drawables.LogoOtherCrit
+            ][i]) as WatchUi.BitmapResource;
+        }
+        return _logo[i] as WatchUi.BitmapResource;
     }
 
     // ---------------------------------------------------------------- data (complication)
@@ -216,24 +223,36 @@ class HairView extends WatchUi.WatchFace {
 
     //! "THU 17 DEC" kapital bertracking; kalau ada provider basi, " · 45M" amber (umur provider basi paling tua).
     function drawDate(dc as Graphics.Dc, cx as Number, y as Number, date as Array<String>, age as Number, aod as Boolean) as Void {
-        var tr = 3.0;
+        // Jarak huruf (3 px) sudah ada di font: lebar sebuah kata termasuk 3 px setelah huruf terakhirnya.
         var main = date[0] + " " + date[1] + " " + date[2];
-        var w = Ink.trackedWidth(dc, _fDate, main, tr);
         var suffix = age > 0 ? FaceText.ageShort(age) : "";
-        var sepW = 28.0;
-        if (age > 0) {
-            w += sepW + Ink.trackedWidth(dc, _fDate, suffix, tr);
-        }
-        var x = cx - w / 2;
+        var w = dc.getTextWidthInPixels(main + suffix, _fDate) - 3 + (age > 0 ? 25 : 0);
+        var x = Math.round(cx - w / 2.0).toNumber();
         var grey = aod ? 0x6E7278 : 0x9CA0A6;
-        x = Ink.trackedAt(dc, x, y, _fDate, date[0] + " ", grey, tr);
-        x = Ink.trackedAt(dc, x, y, _fDate, date[1], aod ? 0x8A8C90 : 0xDCDCD8, tr);
-        x = Ink.trackedAt(dc, x, y, _fDate, " " + date[2], grey, tr);
+        x = word(dc, x, y, date[0] + " ", grey);
+        x = word(dc, x, y, date[1], aod ? 0x8A8C90 : 0xDCDCD8);
+        x = word(dc, x, y, " " + date[2], grey);
         if (age > 0) {
-            // x sudah termasuk tracking setelah huruf terakhir; titik pemisah di tengah celah.
+            // Titik pemisah di tengah celah 28 px.
             dc.setColor(aod ? 0x4A4A47 : 0x6A6A6A, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(x - tr + sepW / 2, y - 5, 1.5);
-            Ink.trackedAt(dc, x - tr + sepW, y, _fDate, suffix, aod ? 0x8C6120 : LV[1], tr);
+            dc.fillCircle(x + 11, y - 5, 1.5);
+            word(dc, x + 25, y, suffix, aod ? 0x8C6120 : LV[1]);
+        }
+    }
+
+    function word(dc as Graphics.Dc, x as Number, y as Number, s as String, color as Number) as Number {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        Ink.textB(dc, x, y, _fDate, s, Graphics.TEXT_JUSTIFY_LEFT);
+        return x + dc.getTextWidthInPixels(s, _fDate);
+    }
+
+    //! Label 11 px (lebar tiap huruf LBL px) dengan jarak huruf pecahan tr, mulai x.
+    const LBL = 7;
+    function label(dc as Graphics.Dc, x as Float, y as Number, s as String, color as Number, tr as Float) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        for (var i = 0; i < s.length(); i++) {
+            Ink.textB(dc, Math.round(x), y, _fLbl, s.substring(i, i + 1) as String, Graphics.TEXT_JUSTIFY_LEFT);
+            x += LBL + tr;
         }
     }
 
@@ -276,10 +295,10 @@ class HairView extends WatchUi.WatchFace {
             } else {
                 tagCol = (none || stale) ? 0x55585E : 0x80848A;
             }
-            Ink.tracked(dc, sx, y - TAG_DY, _fLbl, [tag], [tagCol], TAG_TR);
+            label(dc, sx - (LBL * tag.length() + TAG_TR * (tag.length() - 1)) / 2, y - TAG_DY, tag, tagCol, TAG_TR);
         } else {
             var variant = (none || stale || aod) ? 1 : (weekCrit ? 2 : 0);
-            dc.drawBitmap(sx - LOGO / 2, y - LOGO_DY, _logo[famIdx * 3 + variant]);
+            dc.drawBitmap(sx - LOGO / 2, y - LOGO_DY, logo(famIdx * 3 + variant));
         }
 
         var col;
@@ -309,8 +328,8 @@ class HairView extends WatchUi.WatchFace {
         var bl = batt <= 10 ? "LOW" : "PWR";
         var wh = dc.getTextWidthInPixels(hv, _fVital);
         var wb = dc.getTextWidthInPixels(bv, _fVital);
-        var w1 = aod ? 0 : inner + Ink.trackedWidth(dc, _fLbl, "BPM", tr);
-        var w2 = aod ? 0 : inner + Ink.trackedWidth(dc, _fLbl, bl, tr);
+        var w1 = aod ? 0 : inner + 3 * LBL + 2 * tr;
+        var w2 = w1;
         // Always-on: titik "detak" (r 2 + celah 5) ikut dihitung lebarnya supaya seluruh baris tetap di tengah.
         var dot = (aod && hr != null) ? 9 : 0;
         var x = cx - (dot + wh + w1 + gap + wb + w2) / 2 + dot;
@@ -323,7 +342,7 @@ class HairView extends WatchUi.WatchFace {
         dc.setColor(aod ? 0x6E6E6A : (hr == null ? 0x555555 : ((hr as Number) >= 145 ? TC : 0xB4B8BE)), Graphics.COLOR_TRANSPARENT);
         Ink.textB(dc, x, y, _fVital, hv, Graphics.TEXT_JUSTIFY_LEFT);
         if (!aod) {
-            Ink.trackedAt(dc, x + wh + inner, y, _fLbl, "BPM", lblC, tr);
+            label(dc, x + wh + inner, y, "BPM", lblC, tr);
         }
         x += wh + w1 + gap;
 
@@ -331,7 +350,7 @@ class HairView extends WatchUi.WatchFace {
         dc.setColor(aod ? (batt <= 20 ? 0x8C6120 : 0x6E6E6A) : (bc >= 0 ? bc : 0xB4B8BE), Graphics.COLOR_TRANSPARENT);
         Ink.textB(dc, x, y, _fVital, bv, Graphics.TEXT_JUSTIFY_LEFT);
         if (!aod) {
-            Ink.trackedAt(dc, x + wb + inner, y, _fLbl, bl, batt <= 10 ? 0xE07B39 : lblC, tr);
+            label(dc, x + wb + inner, y, bl, batt <= 10 ? 0xE07B39 : lblC, tr);
         }
     }
 

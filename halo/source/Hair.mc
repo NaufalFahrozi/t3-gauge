@@ -60,9 +60,4 @@ module Hair {
     function clockBase(by as Number, k as Array<Number>) as Number {
         return by - (ACTIVE[3] - k[3]) / 2;
     }
-
-    //! x kiri grup [logo + celah + angka] selebar w yang di-center di slot sx.
-    function groupLeft(sx as Number, w as Numeric) as Number {
-        return Math.round(sx - w / 2.0).toNumber();
-    }
 }

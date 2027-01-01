@@ -25,8 +25,8 @@ import capture_sim as cs  # noqa: E402
 
 ROUNDS = 20
 WAKE_FRAMES = 5
-REPS = (2, 12, 0, 0, 0, 0, 2)  # per callback; more trips the watchdog
-PASSES = 3
+REPS = (2, 25, 0, 0, 0, 0, 2)  # per callback; more trips the watchdog
+PASSES = int(__import__("os").environ.get("PASSES", "3"))
 STEPS = ("full", "frame", "wake", "wake-all", "total", "aod")
 BENCH = """
     var _bn as Number = 0;

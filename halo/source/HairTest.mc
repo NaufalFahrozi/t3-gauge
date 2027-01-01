@@ -77,11 +77,6 @@ function test_hair_clock_base(logger as Logger) as Boolean {
     return a == by && (2 * b - Hair.AOD[3] - (2 * a - Hair.ACTIVE[3])).abs() <= 1;
 }
 
-(:test)
-function test_hair_group_left(logger as Logger) as Boolean {
-    return Hair.groupLeft(131, 40) == 111 && Hair.groupLeft(259, 41) == 239 && Hair.groupLeft(195, 0) == 195;
-}
-
 //! Tata letak kolom kuota tumpuk Hairline (Label-Top, 0 dot/bar tambahan, weekly <= 10% lewat warna label/logo):
 //! blok 34 px (236..269) tepat di tengah koridor jam (209) -> baris vital (~296): 27 px di atas, 27 px di bawah.
 (:test)

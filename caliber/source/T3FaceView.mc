@@ -63,6 +63,7 @@ class T3FaceView extends WatchUi.WatchFace {
     var _want as Array<Array?> = [null, null, null, null] as Array<Array?>;
     var _has as Array<String> = ["", "", "", ""] as Array<String>;
     var _need as Array<String> = ["", "", "", ""] as Array<String>;
+    var _dirty as Boolean = true;  // mungkin ada bagian yang belum sama dengan _need
 
     // Ekor cahaya jarum detik: TRAIL ruas @ 4 derajat (= 8 detik) tepat di luar tick menit, memudar kuadratik ke
     // hitam. Saat layar bangun ekornya tumbuh dulu selama GROW_MS.
@@ -81,7 +82,7 @@ class T3FaceView extends WatchUi.WatchFace {
     var _fBatt as WatchUi.FontResource;
     var _fAod as WatchUi.FontResource;
     var _fAodHr as WatchUi.FontResource;
-    var _logo as Array<WatchUi.BitmapResource>;
+    var _logo as Array<WatchUi.BitmapResource?> = new [8] as Array<WatchUi.BitmapResource?>;
 
     function initialize() {
         WatchFace.initialize();
@@ -91,7 +92,7 @@ class T3FaceView extends WatchUi.WatchFace {
         _trail = [] as Array<Number>;
         for (var i = 0; i < TRAIL; i++) {
             var k = 100 * (TRAIL - i) / TRAIL;
-            _trail.add(Ink.fade(TC, k * k / 100));
+            _trail.add(Trk.fade(TC, k * k / 100));
         }
         // Roboto Condensed Medium bitmap (fr165 cuma punya vektor Bold/Regular): 15 px hari+tanggal, 12 px label, 13 px tag subdial.
         _fDate = WatchUi.loadResource(Rez.Fonts.Date) as WatchUi.FontResource;
@@ -104,16 +105,23 @@ class T3FaceView extends WatchUi.WatchFace {
         _fBatt = WatchUi.loadResource(Rez.Fonts.Batt) as WatchUi.FontResource;
         _fAod = WatchUi.loadResource(Rez.Fonts.Aod) as WatchUi.FontResource;
         _fAodHr = WatchUi.loadResource(Rez.Fonts.AodHr) as WatchUi.FontResource;
-        _logo = [
-            WatchUi.loadResource(Rez.Drawables.LogoClaude) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoClaudeDim) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoGemini) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoGeminiDim) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoCodex) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoCodexDim) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoOther) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoOtherDim) as WatchUi.BitmapResource
-        ];
+    }
+
+    //! Logo dimuat saat pertama dipakai: biasanya cuma dua keluarga provider yang tampil.
+    function logo(i as Number) as WatchUi.BitmapResource {
+        if (_logo[i] == null) {
+            _logo[i] = WatchUi.loadResource([
+                Rez.Drawables.LogoClaude,
+                Rez.Drawables.LogoClaudeDim,
+                Rez.Drawables.LogoGemini,
+                Rez.Drawables.LogoGeminiDim,
+                Rez.Drawables.LogoCodex,
+                Rez.Drawables.LogoCodexDim,
+                Rez.Drawables.LogoOther,
+                Rez.Drawables.LogoOtherDim
+            ][i]) as WatchUi.BitmapResource;
+        }
+        return _logo[i] as WatchUi.BitmapResource;
     }
 
     // ---------------------------------------------------------------- data (complication)
@@ -313,12 +321,16 @@ class T3FaceView extends WatchUi.WatchFace {
     function want(i as Number, v as Array) as Void {
         _want[i] = v;
         _need[i] = v.toString();
+        _dirty = true;
     }
 
     //! Perbarui buffer: satu bagian per frame selama jarum detik berjalan (bagian berikutnya menyusul 50 ms kemudian),
     //! selain itu semuanya sekaligus.
     function paint(buf as Graphics.BufferedBitmap) as Void {
         var fresh = _key.length() == 0;
+        if (!fresh && !_dirty) {
+            return;
+        }
         for (var i = 0; i < 4; i++) {
             if (fresh || !_need[i].equals(_has[i])) {
                 var bd = buf.getDc();
@@ -338,6 +350,7 @@ class T3FaceView extends WatchUi.WatchFace {
                 }
             }
         }
+        _dirty = false;
     }
 
     //! Hapus satu bagian. Keempatnya nggak bersinggungan satu sama lain maupun dengan tick.
@@ -390,10 +403,10 @@ class T3FaceView extends WatchUi.WatchFace {
     }
 
     //! Subdial kuota 5 jam. v = sisa 0..100 atau -1 (nggak ada data), week = sisa mingguan,
-    //! logo = indeks _logo (0 Claude, 2 Gemini, 4 Codex, 6 Other). useTag = true saat dua slot satu
+    //! ico = indeks logo() (0 Claude, 2 Gemini, 4 Codex, 6 Other). useTag = true saat dua slot satu
     //! keluarga: logo kembar diganti tag 4 huruf di register subdial (keputusan juri 3/3 Opt A). mark = marks().
     function drawSub(dc as Graphics.Dc, cx as Number, v as Number, est as Boolean, week as Number,
-            stale as Boolean, logo as Number, tag as String, useTag as Boolean, mark as Number) as Void {
+            stale as Boolean, ico as Number, tag as String, useTag as Boolean, mark as Number) as Void {
         var cy = C;
         var r = 60;
         var none = v < 0;
@@ -440,14 +453,14 @@ class T3FaceView extends WatchUi.WatchFace {
             // Saat swap, baseline cy+35 -> tepi atas cy+25, menjaga celah >= 7 px dari titik merah cy+14.
             var tagY = swap ? cy + 35 : cy - 23;
             if (!(swap && markHit)) {
-                Ink.tracked(dc, cx, tagY, _fTag, [tag], [(none || stale || markHit) ? 0x5E6268 : 0xB4B8BE], 1.0);
+                word(dc, cx, tagY, _fTag, 1, [tag], [(none || stale || markHit) ? 0x5E6268 : 0xB4B8BE]);
             }
         } else {
             var logoY = swap ? cy + 22 : cy - 37;
             // Logo yang sudah pindah ke bawah dan masih tertimpa jarum disembunyikan (tepi alpha-nya
             // membentuk halo di sekitar jarum).
             if (!(swap && markHit)) {
-                dc.drawBitmap(cx - 9, logoY, _logo[logo + ((none || stale || markHit) ? 1 : 0)]);
+                dc.drawBitmap(cx - 9, logoY, logo(ico + ((none || stale || markHit) ? 1 : 0)));
             }
         }
 
@@ -484,16 +497,16 @@ class T3FaceView extends WatchUi.WatchFace {
 
     //! Blok atas: hari + tanggal, HR + BPM, gelombang jantung.
     function drawTop(dc as Graphics.Dc, dow as String, day as String, hr as Number?, dim as Boolean) as Void {
-        Ink.tracked(dc, C, 66, _fDate, [dow + " ", day], [0x9CA0A6, RH], 2.0);
+        word(dc, C, 66, _fDate, 2, [dow + " ", day], [0x9CA0A6, RH]);
 
         var none = hr == null;
         var hv = none ? "--" : (hr as Number).format("%d");
         var w1 = dc.getTextWidthInPixels(hv, _fHr);
-        var w2 = Ink.trackedWidth(dc, _fLbl, "BPM", 1.6);
+        var w2 = Trk.trackedWidth(dc, _fLbl, "BPM", 1.6);
         var x = C - (w1 + 5 + w2) / 2;
         dc.setColor(none ? 0x555555 : ((hr as Number) >= 145 ? TC : 0xDCDBD6), Graphics.COLOR_TRANSPARENT);
         Ink.textB(dc, x, 96, _fHr, hv, Graphics.TEXT_JUSTIFY_LEFT);
-        Ink.trackedAt(dc, x + w1 + 5, 96, _fLbl, "BPM", 0x8E8A86, 1.6);
+        Trk.trackedAt(dc, x + w1 + 5, 96, _fLbl, "BPM", 0x8E8A86, 1.6);
 
         var x0 = C - 36;
         var y = 114;
@@ -531,7 +544,7 @@ class T3FaceView extends WatchUi.WatchFace {
             var lead = i == lit - 1;
             var hh = lead ? 10.0 : 7.0;
             var c = lead ? (bc >= 0 ? bc : 0xC8CCD2) : (i < lit ? (bc >= 0 ? bc : 0x7C8188) : 0x2E323A);
-            dc.setColor(dim ? Ink.fade(c, 45) : c, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(dim ? Trk.fade(c, 45) : c, Graphics.COLOR_TRANSPARENT);
             var bx = x0 + i * 7.6;
             dc.fillPolygon([[bx, 282 - hh / 2], [bx + 3.6, 282 - hh / 2], [bx + 3.6, 282 + hh / 2], [bx, 282 + hh / 2]]);
         }
@@ -540,7 +553,7 @@ class T3FaceView extends WatchUi.WatchFace {
 
         var lbl = age != null ? age : (v <= 10 ? "LOW" : "PWR");
         var lc = age != null ? LV[1] : (v <= 10 ? 0xE07B39 : 0x858990);
-        Ink.tracked(dc, C, 330, _fLbl, [lbl], [lc], 2.4);
+        Trk.tracked(dc, C, 330, _fLbl, [lbl], [lc], 2.4);
     }
 
     //! Jarum blok H3: halo hitam 3 px, ujung menit 10 px terakota. Pangkalnya berhenti di poros
@@ -576,16 +589,19 @@ class T3FaceView extends WatchUi.WatchFace {
         var a = Math.toRadians(deg - 4 * n);
         var x = Math.sin(a);
         var y = -Math.cos(a);
+        // Dua ruas yang bersebelahan berbagi dua titik.
+        var p = [C + 190 * x, C + 190 * y] as Graphics.Point2D;
+        var q = [C + 192 * x, C + 192 * y] as Graphics.Point2D;
         for (var i = n - 1; i >= 0; i--) {
             var nx = x * 0.9975641 - y * 0.0697565;
-            var ny = x * 0.0697565 + y * 0.9975641;
-            dc.setColor(_trail[i], Graphics.COLOR_TRANSPARENT);
-            dc.fillPolygon([
-                [C + 190 * x, C + 190 * y], [C + 192 * x, C + 192 * y],
-                [C + 192 * nx, C + 192 * ny], [C + 190 * nx, C + 190 * ny]
-            ] as Array<Graphics.Point2D>);
+            y = x * 0.0697565 + y * 0.9975641;
             x = nx;
-            y = ny;
+            var p1 = [C + 190 * x, C + 190 * y] as Graphics.Point2D;
+            var q1 = [C + 192 * x, C + 192 * y] as Graphics.Point2D;
+            dc.setColor(_trail[i], Graphics.COLOR_TRANSPARENT);
+            dc.fillPolygon([p, q, q1, p1] as Array<Graphics.Point2D>);
+            p = p1;
+            q = q1;
         }
         // Kepala terang, sama dengan kepala gelombang jantung.
         dc.setColor(0xF2C4B4, Graphics.COLOR_TRANSPARENT);
@@ -650,7 +666,7 @@ class T3FaceView extends WatchUi.WatchFace {
                 var ty = cy + (swap ? 35 : -23);
                 var th = (mark & 2) != 0;
                 if (!(swap && th)) {
-                    Ink.tracked(dc, sx, ty, _fTag, [tg[i]], [(v < 0 || old || th) ? 0x4A4A47 : 0x6E7278], 1.0);
+                    word(dc, sx, ty, _fTag, 1, [tg[i]], [(v < 0 || old || th) ? 0x4A4A47 : 0x6E7278]);
                 }
             }
             var txt = v < 0 ? "--" : v.format("%d");
@@ -662,7 +678,7 @@ class T3FaceView extends WatchUi.WatchFace {
             }
         }
 
-        Ink.tracked(dc, cx, 66 + off[1], _fDate, [dow + " " + day], [0x82868C], 2.0);
+        word(dc, cx, 66 + off[1], _fDate, 2, [dow + " " + day], [0x82868C]);
 
         var hv = FaceText.vital(hr);
         var hx = cx + 4;
@@ -695,6 +711,20 @@ class T3FaceView extends WatchUi.WatchFace {
     }
 
     // ---------------------------------------------------------------- helper gambar
+
+    //! Teks di-center di x yang jarak hurufnya (tr px) sudah ada di font; segs digambar berurutan dengan warnanya.
+    function word(dc as Graphics.Dc, x as Number, baseline as Number, font as Graphics.FontType, tr as Number, segs as Array<String>, colors as Array<Number>) as Void {
+        var w = -tr;
+        for (var i = 0; i < segs.size(); i++) {
+            w += dc.getTextWidthInPixels(segs[i], font);
+        }
+        var at = Math.round(x - w / 2.0);
+        for (var i = 0; i < segs.size(); i++) {
+            dc.setColor(colors[i], Graphics.COLOR_TRANSPARENT);
+            Ink.textB(dc, at, baseline, font, segs[i], Graphics.TEXT_JUSTIFY_LEFT);
+            at += dc.getTextWidthInPixels(segs[i], font);
+        }
+    }
 
     function hits(boxCx as Number, top as Number, bottom as Number, halfW as Number) as Boolean {
         return Geo.handHits(_hDeg, 95, boxCx, top, bottom, halfW) || minuteHits(boxCx, top, bottom, halfW);

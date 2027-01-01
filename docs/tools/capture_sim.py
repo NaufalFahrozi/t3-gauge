@@ -269,6 +269,7 @@ def build_variant(sdk: Path, dev_key: str, vdir: Path, out_prg: Path) -> None:
         "-o", str(out_prg),
         "-y", dev_key,
         "-w", "-l", "2",
+        *os.environ.get("CIQ_FLAGS", "").split(),
     ]
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:

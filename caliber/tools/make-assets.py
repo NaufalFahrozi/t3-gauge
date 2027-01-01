@@ -14,6 +14,7 @@ diberikan) dengan filter area, supaya tepinya halus. Default --target all. Butuh
 """
 import math
 import io
+import re
 import subprocess
 import sys
 import tempfile
@@ -53,6 +54,9 @@ RC_SPECS = [
 ]
 RC_WGHT = 500
 
+# Jarak huruf tambahan (px) langsung di xadvance: satu drawText per kata, bukan satu per huruf.
+TRACKING = {"caliber": {"date": 2, "tag": 1}, "halo": {"date": 3}}
+
 # Halo (docs/desain-watchface.md, bagian Halo): semua teks JetBrains Mono, nol polos.
 HL = ROOT / "halo" / "resources"
 HL_DATE_LETTERS = sorted(set("SUNMONTUEWEDTHUFRISAT" "JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC" "MHD"))
@@ -64,6 +68,12 @@ HL_SPECS = [
     ("vital", "Regular", 16, "0123456789-"),   # HR + baterai
     ("label", "Medium", 11, ALNUM),            # BPM, PWR, LOW + 4-char nickname inline (saat 2 slot 1 keluarga)
 ]
+
+
+def track(fnt: Path, px: int) -> None:
+    """Tambahkan px ke xadvance semua huruf di berkas .fnt."""
+    txt = fnt.read_text(encoding="utf-8")
+    fnt.write_text(re.sub(r"xadvance=(\d+)", lambda m: f"xadvance={int(m[1]) + px}", txt), encoding="utf-8", newline="\n")
 
 
 def jbm_dir(arg: str | None) -> Path:
@@ -222,6 +232,8 @@ def make_face(src: Path, rc_arg: str | None) -> None:
     rc, rc_ofl = rc_files(rc_arg)
     for name, size, glyphs in RC_SPECS:
         subprocess.run([sys.executable, str(MAKE_FONT), str(rc), str(size), str(FONTS / name), glyphs, "--wght", str(RC_WGHT)], check=True)
+    for name, px in TRACKING["caliber"].items():
+        track(FONTS / f"{name}.fnt", px)
     if rc_ofl:
         (FONTS / "OFL-RobotoCondensed.txt").write_bytes(rc_ofl.read_bytes())
     DRAW.mkdir(parents=True, exist_ok=True)
@@ -245,6 +257,8 @@ def make_hairline(src: Path, logos: str | None) -> None:
     for name, weight, size, glyphs in HL_SPECS:
         ttf = src / f"JetBrainsMono-{weight}.ttf"
         subprocess.run([sys.executable, str(MAKE_FONT), str(ttf), str(size), str(fonts / name), glyphs, "--plain-zero"], check=True)
+    for name, px in TRACKING["halo"].items():
+        track(fonts / f"{name}.fnt", px)
     ofl = src / "OFL.txt"
     if ofl.exists():
         (fonts / "OFL.txt").write_bytes(ofl.read_bytes())
