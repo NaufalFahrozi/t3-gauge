@@ -5,9 +5,9 @@ import Toybox.Time;
 import Toybox.Time.Gregorian;
 
 //! Notifikasi opsional (menu Settings di app; default Config.NOTIFY), dipanggil cuma dari background
-//! setelah snapshot diterima: sekali saat sesi 5 jam >= ambang terpakai (default 90% = sisa 10%, bisa
+//! setelah snapshot diterima: sekali saat sesi 5 jam >= threshold terpakai (default 90% = sisa 10%, bisa
 //! 80/95 = sisa 20/5% dari menu), dan sekali lagi saat sesi itu sudah reset. Sejak v0.4.0 semua angka
-//! di teks notifikasi = SISA kuota (sama dengan app); logika ambang tetap memakai persen terpakai. Nggak ada request tambahan (numpang job 5 menit yang
+//! di teks notifikasi = SISA kuota (sama dengan app); logika threshold tetap memakai persen terpakai. Nggak ada request tambahan (numpang job 5 menit yang
 //! sudah ada). Notifications.showNotification: API 5.1.0, fr165 didukung, butuh permission
 //! "Notifications"; sample resmi SDK "Notifications" memanggilnya dari background.
 //! https://developer.garmin.com/connect-iq/api-docs/Toybox/Notifications.html
@@ -17,7 +17,7 @@ import Toybox.Time.Gregorian;
 //! (app memuat semua kode).
 //!
 //! Sejak v1.0.0 limit mingguan juga diberi tahu: sekali saat habis (atau, untuk akun yang cuma punya limit
-//! mingguan, saat melewati ambang), dan sekali saat bisa dipakai lagi. Selama mingguan habis, notifikasi
+//! mingguan, saat melewati threshold), dan sekali saat bisa dipakai lagi. Selama mingguan habis, notifikasi
 //! 5 jam provider itu diam karena kuotanya toh nggak bisa dipakai.
 //!
 //! Isi Storage "al": <instanceId> = waktu reset sesi 5 jam yang sudah diberi peringatan (-1 kalau nggak
@@ -86,7 +86,7 @@ module Alerts {
         var key = id.length() > 0 ? id : fam;
         var s = prov.get("s");
         var nowW = Time.now().value();
-        // Akun yang cuma punya limit mingguan diperingatkan di ambang yang sama dengan sesi 5 jam.
+        // Akun yang cuma punya limit mingguan diperingatkan di threshold yang sama dengan sesi 5 jam.
         if (weekAlert(state, data, all, idx, Usable.used(s, nowW) >= 0 ? 100 : at, nowW)) {
             return true;
         }
@@ -222,7 +222,7 @@ module Alerts {
         if ((p > 0 && p <= now) || (pw >= 0 && pw < 50) || (p == -1 && pw < 0 && reset > 0 && reset <= now)) {
             return WEEK_BACK;
         }
-        // Sisa sedikit di bawah ambang (mis. 100 -> 99) di window yang sama bukan window baru: jejaknya disimpan
+        // Sisa sedikit di bawah threshold (mis. 100 -> 99) di window yang sama bukan window baru: jejaknya disimpan
         // supaya nggak memicu peringatan kedua.
         return (pw >= 0 && p > 0 && reset - p >= WEEK_SAME_SEC) ? WEEK_FORGET : WEEK_NONE;
     }
@@ -459,7 +459,7 @@ module Alerts {
         return otherName + (bestPs >= 0 ? " 5h " + leftText(bestPs) : " 7d " + leftText(bestPw));
     }
 
-    //! Ikon peringatan (sisa, seperti cincin app): busur amber 18% (80-89% terpakai, saat ambang 80%),
+    //! Ikon peringatan (sisa, seperti cincin app): busur amber 18% (80-89% terpakai, saat threshold 80%),
     //! busur merah 10% (90-99%), atau cincin kosong merah redup (100% terpakai, habis).
     function alertIcon(fam as String, p as Number) as ResourceId {
         if (fam.equals("c")) {

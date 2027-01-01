@@ -65,7 +65,7 @@ class FaceData {
         }
     }
 
-    //! Cari complication privat app T3 Gauge lalu berlangganan. Diulang saat tampil/bangun selama
+    //! Cari complication privat app T3 Gauge lalu subscribe. Diulang saat tampil/bangun selama
     //! belum ketemu (app bisa dipasang setelah watch face).
     function findQuota() as Void {
         if (_qId != null || !(Toybox has :Complications)) {
@@ -131,7 +131,7 @@ class FaceData {
         return null;
     }
 
-    //! Tahan lama di watch face: buka app penerbit complication kuota (WatchFaceDelegate.onPress).
+    //! Tahan lama di watch face: buka app publisher complication kuota (WatchFaceDelegate.onPress).
     function openApp() as Boolean {
         findQuota();
         if (_qId == null) {

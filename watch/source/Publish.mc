@@ -3,7 +3,7 @@ import Toybox.Complications;
 import Toybox.Lang;
 import Toybox.Time;
 
-//! Menerbitkan kuota sebagai complication supaya watch face T3 Gauge (dan watch face lain yang
+//! Publish kuota sebagai complication supaya watch face T3 Gauge (dan watch face lain yang
 //! mendukung complication Connect IQ) bisa menampilkannya tanpa ambil data sendiri.
 //! id 0/1 publik (angka sisa 5 jam Claude/Gemini), id 2 privat (payload lengkap untuk watch face kita).
 //! Dipanggil di akhir tiap temporal event background (termasuk saat HP nggak tersambung, supaya
@@ -46,7 +46,7 @@ module Publish {
             var payload = v[2] as String;
             Complications.updateComplication(ID_DATA, {:value => payload});
         } catch (e) {
-            // Complication bukan fitur inti: gagal terbit nggak boleh mengganggu fetch/notifikasi.
+            // Complication bukan fitur inti: gagal publish nggak boleh mengganggu fetch/notifikasi.
         }
     }
 

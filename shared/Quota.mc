@@ -1,6 +1,6 @@
 import Toybox.Lang;
 
-//! Logika kuota murni, dipakai app T3 Gauge (menerbitkan complication) dan watch face (membacanya).
+//! Logika kuota murni, dipakai app T3 Gauge (publish complication) dan watch face (membacanya).
 //! Tanpa Storage/WatchUi/Time supaya bisa jalan di proses background app dan di watch face, dan
 //! gampang dites. Semua persen di payload = TERPAKAI (sama dengan snapshot); dibalik jadi sisa di sini.
 //!

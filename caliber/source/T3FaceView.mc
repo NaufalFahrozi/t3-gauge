@@ -49,7 +49,7 @@ class T3FaceView extends WatchUi.WatchFace {
     var _timer as Timer.Timer?;
     var _buf as Graphics.BufferedBitmap?;
     var _tick as Number? = null;   // waktu (detik dalam hari) isi dial terakhir dicek; null = harus dicek sekarang
-    // Isi terakhir yang sudah diperiksa; selama sama, kuota dan tata letak nggak dihitung ulang tiap detik.
+    // Isi terakhir yang sudah diperiksa; selama sama, kuota dan layout nggak dihitung ulang tiap detik.
     var _min as Number = -1;
     var _hands as Array? = null;   // bentuk jarum jam dan menit pada detik _handsAt
     var _handsAt as Number = -1;
@@ -299,7 +299,7 @@ class T3FaceView extends WatchUi.WatchFace {
         dc.clear();
     }
 
-    //! Hitung isi dial yang seharusnya tampil. Dipanggil tiap detik, jadi kuota dan tata letak (yang mahal) cuma dihitung
+    //! Hitung isi dial yang seharusnya tampil. Dipanggil tiap detik, jadi kuota dan layout (yang mahal) cuma dihitung
     //! saat menit, payload, atau baterai berubah.
     function check(min as Number) as Void {
         var vit = _data.vitals();
@@ -697,7 +697,7 @@ class T3FaceView extends WatchUi.WatchFace {
         dc.setColor(batt <= 20 ? 0x8C6120 : 0x7A7A76, Graphics.COLOR_TRANSPARENT);
         Ink.textB(dc, cx, 311 + off[1], _fAod, batt.format("%d"), Graphics.TEXT_JUSTIFY_CENTER);
 
-        // Jarum kerangka: garis tepi 1,5 px, isi hitam supaya menutupi busur di belakangnya.
+        // Jarum skeleton: garis tepi 1,5 px, isi hitam supaya menutupi busur di belakangnya.
         aodHand(dc, cx, cy, _hDeg, 95, 3.25);
         aodHand(dc, cx, cy, _mDeg, 168, 2.0);
         dc.setColor(0x989892, Graphics.COLOR_TRANSPARENT);
@@ -734,7 +734,7 @@ class T3FaceView extends WatchUi.WatchFace {
     }
 
     //! Jarum menit merayap 6 derajat per menit: kotak dianggap tertimpa kalau kena di awal, tengah, atau akhir menit
-    //! ini, jadi tata letaknya cuma bisa berubah saat menit berganti.
+    //! ini, jadi layout-nya cuma bisa berubah saat menit berganti.
     function minuteHits(boxCx as Number, top as Number, bottom as Number, halfW as Number) as Boolean {
         return Geo.handHits(_m0, 168, boxCx, top, bottom, halfW) || Geo.handHits(_m0 + 3.0, 168, boxCx, top, bottom, halfW)
             || Geo.handHits(_m1, 168, boxCx, top, bottom, halfW);

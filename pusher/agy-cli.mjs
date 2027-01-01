@@ -123,7 +123,7 @@ export async function readAgyHome(home, { env = process.env, bin = agyBinary(env
   }
 }
 
-// Limit satu provider Antigravity. `account` = sidik akun provider itu menurut T3 (kalau diketahui). Angkanya ditolak
+// Limit satu provider Antigravity. `account` = fingerprint akun provider itu menurut T3 (kalau diketahui). Angkanya ditolak
 // kalau folder ini login ke akun lain, atau akun provider itu sudah diganti di T3 sejak login.
 export async function readAgyUsage(instanceId, { account, env = process.env, ...opts } = {}) {
   const saved = readAccount(instanceId, env);

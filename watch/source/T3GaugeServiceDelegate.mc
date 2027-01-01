@@ -59,7 +59,7 @@ class T3GaugeServiceDelegate extends System.ServiceDelegate {
     private function finish() as Void {
         if (!_done) {
             _done = true;
-            // Terbitkan complication di semua jalur (sukses, gagal, HP putus) supaya perkiraan reset ikut maju.
+            // Publish complication di semua jalur (sukses, gagal, HP putus) supaya perkiraan reset ikut maju.
             Publish.update();
             Background.exit(null);
         }

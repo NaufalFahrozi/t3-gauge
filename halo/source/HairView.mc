@@ -20,7 +20,7 @@ class HairView extends WatchUi.WatchFace {
     const DIM = [0x1D6642, 0x8C6120, 0xA83236];  // basi / perkiraan
 
     // Garis dasar (baseline) tiap baris dan slot kolom kuota (C ± SLOT).
-    // Tata letak seragam (keputusan Nopal + review 3 juri v0.7.0): label/logo di atas, angka 5h tepat
+    // Layout seragam (keputusan Nopal + review 3 juri v0.7.0): label/logo di atas, angka 5h tepat
     // di bawahnya pada satu sumbu vertikal, 100% bersih tanpa dot/garis tambahan; sisa mingguan <= 10%
     // ditandai lewat perubahan warna label/logo menjadi merah #E5484D.
     // Koridor antara jam (209) dan baris vital (~296) = 87 px; blok 34 px (236..269) tepat di tengah
@@ -238,7 +238,7 @@ class HairView extends WatchUi.WatchFace {
         drawVitals(dc, C, Y_VITAL, vit[0], vit[1], false);
     }
 
-    //! Busur bezel satu provider: jalur 0..100%, tick 0/50/100 di sebelah dalam, isi 0..v warna level
+    //! Busur bezel satu provider: track 0..100%, tick 0/50/100 di sebelah dalam, isi 0..v warna level
     //! (redup kalau basi/perkiraan), bead berlubang di ujung isi. v = sisa 0..100 atau -1 (nggak ada data).
     function drawArc(dc as Graphics.Dc, side as Number, v as Number, est as Boolean, stale as Boolean) as Void {
         var none = v < 0;
@@ -408,7 +408,7 @@ class HairView extends WatchUi.WatchFace {
         }
     }
 
-    //! Always-on (AMOLED, requiresBurnInProtection): tata letak sama dengan mode aktif tanpa busur, jam
+    //! Always-on (AMOLED, requiresBurnInProtection): layout sama dengan mode aktif tanpa busur, jam
     //! JetBrains Mono Thin 88 px abu di garis tengah yang sama, semua digeser ±6 px tiap menit (Shift.grid).
     function drawAod(dc as Graphics.Dc, h as Number, m as Number, q as Array<Number>,
             fam as Array<Number>, tg as Array<String>, same as Boolean,
