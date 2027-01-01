@@ -51,7 +51,7 @@ export function mergeSamples(old, fresh) {
   return [...by.values()].sort((a, b) => a.t - b.t);
 }
 
-/** Laju turun baterai per face dan mode layar; pasangan yang mengecas, berjarak > 3 jam, atau beda kondisi dibuang. */
+/** Drain rate baterai per face dan mode layar; pasangan yang mengecas, berjarak > 3 jam, atau beda kondisi dibuang. */
 export function drainBy(samples) {
   const out = {};
   for (let i = 1; i < samples.length; i++) {

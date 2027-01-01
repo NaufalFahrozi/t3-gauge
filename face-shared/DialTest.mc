@@ -65,7 +65,7 @@ function test_dial_week_rules(logger as Logger) as Boolean {
     return sameNums(Dial.quota(d, 1000), [0, 0, 0, 0, 43, 0, 43, 0, 0]) && Dial.quota(d, 9000)[0] == 100;
 }
 
-//! Payload diurai ulang cuma kalau isinya berubah, dan hasilnya ikut berganti.
+//! Payload di-decode ulang cuma kalau isinya berubah, dan hasilnya ikut berganti.
 (:test)
 function test_face_data_cache(logger as Logger) as Boolean {
     var d = new FaceData();

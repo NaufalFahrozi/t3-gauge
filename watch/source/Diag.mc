@@ -298,7 +298,7 @@ module Diag {
         return (v instanceof Boolean) ? v as Boolean : Config.NOTIFY;
     }
 
-    //! Ambang persen TERPAKAI untuk notifikasi peringatan. Bawaan 80 (sisa 20%): dari sisa 10% ke habis biasanya
+    //! Threshold persen TERPAKAI untuk notifikasi peringatan. Default 80 (sisa 20%): dari sisa 10% ke habis biasanya
     //! cuma ±15 menit, terlalu mepet untuk berbuat sesuatu. Menu menampilkannya sebagai sisa.
     function alertAt() as Number {
         var v = Application.Storage.getValue("nAt");

@@ -8,7 +8,7 @@ import Toybox.Time;
 //! Storage: "cA" = server sudah menjawab soal cadangan (atau app ini sudah punya setelan dari versi lama), "cT" =
 //! kapan setelan terakhir diubah (detik Unix; 1 = belum pernah), "cP" = "cT" di header terakhir, "cS" = "cT" yang
 //! sudah terkirim, "av" = versi app yang terakhir dikenal server.
-//! Alur: "cA" kosong -> header ";ct=0", setelan belum dikirim (bisa jadi masih bawaan) -> server membalas "cfg" ->
+//! Alur: "cA" kosong -> header ";ct=0", setelan belum dikirim (bisa jadi masih default) -> server membalas "cfg" ->
 //! yang belum disentuh dipulihkan. Setelah diubah -> dikirim sampai sukses sekali, lalu diulang tiap request ke-12.
 (:background :glance)
 module Cfg {

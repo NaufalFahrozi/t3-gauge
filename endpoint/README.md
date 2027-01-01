@@ -181,7 +181,7 @@ Tujuan: angka objektif pemakaian baterai per hari supaya optimasi jam bisa diuku
 Setelan di jam (Alerts, Alert at, slot kiri/kanan) cuma ada di Storage app, dan hilang kalau app di-uninstall. Karena itu server menyimpan salinannya:
 
 - Jam mengirim `al`, `at`, `ct`, `sl` setelah setelan berubah (sampai sukses sekali) dan ±1x/jam. Server menyimpannya di key `t3-gauge:watch:settings` (env `SETTINGS_STORAGE_KEY`) cuma kalau isinya beda dan `ct`-nya nggak lebih tua.
-- Jam tanpa setelan mengirim `ct=0`. Cuma untuk request itu respons `GET /api/usage` memuat `cfg`: cadangan `{ct, al, at, s0, s1}`, atau `{ct: 0}` kalau belum ada. Nilai bawaan jam nggak pernah menimpa cadangan.
+- Jam tanpa setelan mengirim `ct=0`. Cuma untuk request itu respons `GET /api/usage` memuat `cfg`: cadangan `{ct, al, at, s0, s1}`, atau `{ct: 0}` kalau belum ada. Nilai default jam nggak pernah menimpa cadangan.
 - Perubahan versi, perubahan setelan, dan setelan yang hilang dicatat di list `t3-gauge:diag:changes` (env `CHANGES_STORAGE_KEY`, maks 50) dan tampil di `GET /api/diag` -> `watch.settings`.
 - Biaya: 1 `GET` Redis ±1x/jam, plus beberapa command saat ada perubahan. Tanpa request HTTP tambahan dari jam.
 

@@ -472,7 +472,7 @@ Nopal menolak desain "tenang" (`f3e3489`) karena membuang gelombang jantung, 10 
 | Bar baterai selang-seling 3 dan 4 px | Semua 4 px, celah 4 px |
 | Tick bergerigi, poros subdial berbentuk plus, piringan kehijauan | Gambar jadi dengan abu-abu netral untuk RGB565 |
 | Batang huruf kecil jadi dua kolom abu-abu | Font `--snap` ke piksel (dua face) |
-| Tepi miring jarum bergerigi | Lapisan abu-abu setengah piksel; galat terhadap jarum ideal turun 13-39% di tiga dari empat sudut uji, sama di satu sudut |
+| Tepi miring jarum bergerigi | Lapisan abu-abu setengah piksel; error terhadap jarum ideal turun 13-39% di tiga dari empat sudut uji, sama di satu sudut |
 | Bayangan jarum detik menghapus jarum menit saat lewat | Bayangannya digambar di bawah jarum |
 
 **Juri buta** (Sonnet, Neon, Helium; urutan huruf beda tiap juri)

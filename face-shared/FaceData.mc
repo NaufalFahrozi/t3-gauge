@@ -23,7 +23,7 @@ class FaceData {
     var calls as Number = 0;   // callback complication sejak catatan terakhir (FaceLog)
     var errs as Number = 0;    // kegagalan complication sejak catatan terakhir (FaceLog)
 
-    // Hasil urai payload terakhir (parse()).
+    // Hasil decode payload terakhir (parse()).
     var _from as String?;
     var _parsed as Boolean = false;
     var _d as Array<Number>?;
@@ -155,7 +155,7 @@ class FaceData {
         return payload;
     }
 
-    //! Payload cuma diurai ulang kalau isinya berubah.
+    //! Payload cuma di-decode ulang kalau isinya berubah.
     function parse() as Void {
         var p = rawPayload();
         if (!_parsed || !(p == null ? _from == null : p.equals(_from))) {

@@ -43,7 +43,7 @@ function test_cfg_keeps_local(logger as Logger) as Boolean {
 }
 
 //! Pasang ulang, satu setelan diubah sebelum cadangan datang: yang diubah menang, sisanya dipulihkan, dan nilai
-//! bawaan nggak dikirim menimpa cadangan. Request pertama yang gagal tetap tercatat sebagai pasang baru.
+//! default nggak dikirim menimpa cadangan. Request pertama yang gagal tetap tercatat sebagai pasang baru.
 (:test)
 function test_cfg_touch_before_restore(logger as Logger) as Boolean {
     clearCfg();
