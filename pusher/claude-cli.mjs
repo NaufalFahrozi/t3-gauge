@@ -72,7 +72,7 @@ export function parseUsageReport(ndjson, now = Date.now()) {
   return null;
 }
 
-// Sidik akun (hash email) untuk mencocokkan akun CLI dengan akun di T3; email aslinya nggak pernah disimpan/dicatat.
+// Fingerprint akun (hash email) untuk mencocokkan akun CLI dengan akun di T3; email aslinya nggak pernah disimpan/dicatat.
 export function accountKey(email) {
   if (typeof email !== 'string' || !email.includes('@')) return null;
   return createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 16);

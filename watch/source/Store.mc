@@ -174,13 +174,13 @@ module Store {
     const COLOR_TEXT2 = 0xAAAAAA;  // teks kedua, umur data
     const COLOR_LABEL = 0x888888;  // label redup
     const COLOR_DIVIDER = 0x555555; // garis pemisah tipis antar angka
-    const COLOR_TRACK = 0x383838;  // jalur gauge/bar kosong (masih kelihatan di luar ruangan)
+    const COLOR_TRACK = 0x383838;  // track gauge/bar kosong (masih kelihatan di luar ruangan)
     const COLOR_BLOCKED = 0x707070; // sisa 5 jam yang nggak bisa dipakai karena mingguannya habis
-    // Jalur kuota habis: setara gelapnya jalur kosong abu-abu. Merah yang lebih terang terbaca sebagai cincin penuh.
+    // Track kuota habis: setara gelapnya track kosong abu-abu. Merah yang lebih terang terbaca sebagai cincin penuh.
     const COLOR_EMPTY = 0x5E1A1C;
     const COLOR_EMPTY_DIM = 0x431818; // versi data lama
 
-    //! Jalur gauge/bar: abu-abu, atau merah redup kalau kuota sudah habis (sisa 0%), supaya "kosong
+    //! Track gauge/bar: abu-abu, atau merah redup kalau kuota sudah habis (sisa 0%), supaya "kosong
     //! karena habis" kelihatan beda dengan "kosong karena belum ada data".
     function trackColor(p as Number, stale as Boolean) as Number {
         return p >= 100 ? (stale ? COLOR_EMPTY_DIM : COLOR_EMPTY) : COLOR_TRACK;
@@ -277,7 +277,7 @@ module Store {
     }
 
     //! Sejak v0.4.0 angka dan gauge di jam menunjukkan SISA kuota, hitung mundur seperti baterai
-    //! (100% = belum terpakai, 0% = habis). Ambang & warna tetap dihitung dari persen terpakai (pct).
+    //! (100% = belum terpakai, 0% = habis). Threshold & warna tetap dihitung dari persen terpakai (pct).
     //! Sisa dari persen terpakai: dibatasi 0..100, -1 tetap -1 (nggak diketahui).
     function leftOf(p as Number) as Number {
         return p < 0 ? -1 : (p >= 100 ? 0 : 100 - p);

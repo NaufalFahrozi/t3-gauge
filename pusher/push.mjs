@@ -17,7 +17,7 @@
 //
 // Dirancang dipanggil tiap 1 menit. Biar ringan:
 // - T3 sendiri memperbarui cache limit berkala (interval kesehatan provider, default 5 menit, tapi cuma
-//   selama ada klien T3 aktif); pusher cuma minta refresh provider yang cache-nya lebih tua dari ambang
+//   selama ada klien T3 aktif); pusher cuma minta refresh provider yang cache-nya lebih tua dari threshold
 //   basinya (MAX_CACHE_AGE_SEC, default 180; untuk Antigravity minimal jendela throttle probe T3 300 dtk
 //   + margin, lihat staleAfterMs) DAN refresh terakhir >= 180 dtk lalu. Refresh per provider (`instanceId`).
 // - Probe Antigravity di T3 asinkron: RPC selesai sebelum probe-nya selesai, jadi pusher menunggu sebentar
@@ -286,7 +286,7 @@ async function main() {
   const cachesDir = join(T3_HOME, 'caches');
   const known = freshMemory(readState(STATE_FILE).last, runStart);
   const providers = discoverProviders(cachesDir, process.env, known);
-  // Sidik akun per provider: dari cache T3, atau yang terakhir diketahui kalau cache-nya nggak bisa memastikan.
+  // Fingerprint akun per provider: dari cache T3, atau yang terakhir diketahui kalau cache-nya nggak bisa memastikan.
   const readAccounts = () => Object.fromEntries(providers.map(({ instanceId: id }) => {
     const acct = cachedAccount(cachesDir, id);
     return [id, acct === undefined ? known[id]?.acct : acct];
@@ -704,7 +704,7 @@ export function backoffMs(n, base = REFRESH_COOLDOWN_MS, max = REFRESH_MAX_COOLD
 }
 
 // Umur cache yang dianggap basi untuk provider ini. Refresh biasa sebelum jendela throttle T3 lewat cuma
-// jadi no-op (dan tetap memakan issue/revoke token), jadi ambangnya minimal throttle + margin. Karena
+// jadi no-op (dan tetap memakan issue/revoke token), jadi threshold-nya minimal throttle + margin. Karena
 // checkedAt = saat probe terakhir mulai, ini sekaligus menjaga jarak antar-probe >= throttle T3.
 export function staleAfterMs(p, maxAgeMs = MAX_CACHE_AGE_MS) {
   return p.throttleMs ? Math.max(maxAgeMs, p.throttleMs + THROTTLE_MARGIN_MS) : maxAgeMs;

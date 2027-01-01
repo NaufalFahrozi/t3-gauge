@@ -113,7 +113,7 @@ Jam bisa menitipkan diagnostik ringkas di request baca yang memang sudah jalan, 
 X-T3G-Diag: v=1;src=b;ok=12;er=2;ms=612;mx=1840;mem=14208;mb=14208;mg=11200;ma=18400;bat=98;nf=1;le=-104;let=1797324000;ver=0.3.0
 ```
 
-Jam v0.3.3+ menambah field baru dan mengurutkan pasangan dari prioritas tertinggi dalam anggaran jam **240 byte**. Begitu satu pasangan nggak muat, semua pasangan berprioritas lebih rendah ikut dilewati (nggak ada inversi prioritas), dan pasangan nggak pernah dipotong di tengah. Satu-satunya yang menyusut bertahap adalah `ec` (3 → 2 → 1 kode); kalau `ec` harus menyusut, `fw`/`cq` (prioritas terendah) nggak dikirim. `fw`/`cq` naik ke sebelum `pv`/`ux` tiap request ke-12 (`(ok+er) % 12 == 0`, termasuk request pertama), jadi tetap terkirim sesekali walau anggaran penuh.
+Jam v0.3.3+ menambah field baru dan mengurutkan pasangan dari prioritas tertinggi dalam budget jam **240 byte**. Begitu satu pasangan nggak muat, semua pasangan berprioritas lebih rendah ikut dilewati (nggak ada inversi prioritas), dan pasangan nggak pernah dipotong di tengah. Satu-satunya yang menyusut bertahap adalah `ec` (3 → 2 → 1 kode); kalau `ec` harus menyusut, `fw`/`cq` (prioritas terendah) nggak dikirim. `fw`/`cq` naik ke sebelum `pv`/`ux` tiap request ke-12 (`(ok+er) % 12 == 0`, termasuk request pertama), jadi tetap terkirim sesekali walau budget penuh.
 
 Contoh setelah ~sebulan pemakaian (angka karangan, 237 byte). Di sini `ec` menyusut dari 3 ke 2 kode dan `fw`/`cq` nggak ikut:
 
@@ -142,10 +142,10 @@ Header jam yang masih baru jauh lebih pendek (~120–180 byte) dan memuat semua 
 | `let` | int > 0 | waktu error terakhir (Unix detik) |
 | `ver` | `[0-9A-Za-z._-]{1,16}` | versi app |
 | `wt` | int > 0 | jam jam tangan saat header dibuat (Unix detik); server menghitung `rx - wt` *(0.3.3+)* |
-| `nk` | `[cgxo][arwlb]` + persen 0..100 opsional | notifikasi terakhir: provider `c` Claude / `g` Gemini / `x` Codex / `o` Other, jenis `a` peringatan ambang 5h, `r` reset 5h, `w` reset 5h tapi 7d masih ≥ 90%, `l` peringatan limit mingguan, `b` reset mingguan *(`l`/`b` sejak 1.0.0)* (mis. `ca93`, `gr`, `xa85`) *(0.3.3+, `x`/`o` sejak 0.7.0)* |
+| `nk` | `[cgxo][arwlb]` + persen 0..100 opsional | notifikasi terakhir: provider `c` Claude / `g` Gemini / `x` Codex / `o` Other, jenis `a` peringatan threshold 5h, `r` reset 5h, `w` reset 5h tapi 7d masih ≥ 90%, `l` peringatan limit mingguan, `b` reset mingguan *(`l`/`b` sejak 1.0.0)* (mis. `ca93`, `gr`, `xa85`) *(0.3.3+, `x`/`o` sejak 0.7.0)* |
 | `nt` | int > 0 | waktu notifikasi terakhir (jam jam tangan) *(0.3.3+)* |
 | `bs` | int 0..1e9 | jumlah background yang melewati request karena HP terputus *(0.3.3+)* |
-| `al`, `at` | `0`/`1`, int 50..100 | setelan Alerts (nyala/mati) dan ambangnya *(0.3.3+)* |
+| `al`, `at` | `0`/`1`, int 50..100 | setelan Alerts (nyala/mati) dan threshold-nya *(0.3.3+)* |
 | `pv` | `a.b.c` (int 0..999999999) | halaman 1/2/3 dilihat (kumulatif) *(0.3.3+)* |
 | `ux` | `a.b.c.d.e` | START ditekan, Settings dibuka, Diagnostics dibuka, aksi `Open` notifikasi, glance tampil *(0.3.3+)* |
 | `ec` | `<kode>x<jumlah>`, maks 3, dipisah `,` | kode error terbanyak dari histogram jam, mis. `-104x12,-2x3` *(0.3.3+)* |
@@ -163,12 +163,12 @@ Tujuan: angka objektif pemakaian baterai per hari supaya optimasi jam bisa diuku
 
 - **Penyimpanan:** satu hash Redis `t3-gauge:diag:battery` (ganti lewat env `BATTERY_STORAGE_KEY`) yang dipakai sebagai ring buffer 336 slot (14 hari x 24 jam). Field = `floor(rx / 3600) % 336`, nilai = `rx:bat:src[:dm]` (mis. `1797252120:98:b:1`; `src` `-` kalau header nggak menyebutnya, `:dm` cuma kalau header memuat mode layar). Request berikutnya di jam yang sama menimpa slot itu (sampel terakhir menang), dan slot milik 14 hari lalu tertimpa slot yang sama hari ini, jadi hash nggak pernah lebih dari 336 field (~9 KB) dan nggak butuh `LTRIM`/`HDEL`/`EXPIRE`. Waktu sampel = waktu terima server (`rx`), bukan jam jam tangan.
 - **Biaya:** `HSET` ikut pipeline `LPUSH`/`LTRIM` yang sudah ada (tetap 1 HTTP round trip). Dedupe di memori instance: `HSET` dilewati kalau (jam, `bat`) sama dengan yang terakhir ditulis. Biasanya ~1–2 command per jam (~1,5–3 ribu/bulan); batas atas kalau semua `GET` menulis ~13 ribu/bulan. Dedupe itu best effort per instance (instance dingin menulis ulang sekali), nggak memengaruhi kebenaran data selain kemungkinan selisih 1% di jam yang sama.
-- **Laju pengurasan** (`GET /api/diag` -> `watch.batteryHistory.drain.h24` dan `.d7`, jendela 24 jam dan 7 hari mundur dari sekarang). Sampel diurutkan, lalu tiap pasangan berurutan (a, b) diperlakukan begini:
+- **Drain rate** (`GET /api/diag` -> `watch.batteryHistory.drain.h24` dan `.d7`, jendela 24 jam dan 7 hari mundur dari sekarang). Sampel diurutkan, lalu tiap pasangan berurutan (a, b) diperlakukan begini:
   - `b.bat > a.bat` = cas, pasangan **dibuang** dan waktunya dihitung ke `excluded.chargingHours`;
   - jarak waktu > 3 jam = jam jauh dari HP atau mati, bisa menyembunyikan sesi cas, pasangan **dibuang** dan waktunya dihitung ke `excluded.gapHours`;
   - selain itu: `turun = a.bat - b.bat` selama `dt` detik (bat sama = turun 0).
   - `pctPerDay = jumlah(turun) / jumlah(dt) x 86400`, satu desimal. `dataHours` = jumlah `dt` yang dipakai, `pairs` = jumlah pasangan. `null` kalau belum ada pasangan yang bisa dipakai.
-  - Keterbatasan: baterai dalam bilangan bulat (selisih beruntun saling menghapus kecuali di ujung segmen, jadi galat ~±1% per segmen tanpa cas), dan saat jam di charger penuh (100% terus) waktunya dihitung sebagai turun 0 sehingga laju sedikit terlalu rendah. Bandingkan dua kondisi lewat `dataHours` yang cukup (> ~20 jam untuk 24h) dan jam yang sama-sama tanpa cas panjang.
+  - Keterbatasan: baterai dalam bilangan bulat (selisih beruntun saling menghapus kecuali di ujung segmen, jadi error ~±1% per segmen tanpa cas), dan saat jam di charger penuh (100% terus) waktunya dihitung sebagai turun 0 sehingga drain rate sedikit terlalu rendah. Bandingkan dua kondisi lewat `dataHours` yang cukup (> ~20 jam untuk 24h) dan jam yang sama-sama tanpa cas panjang.
 
 ---
 
@@ -227,7 +227,7 @@ Untuk debugging dari laptop, bukan untuk jam.
 ```
 *(angka contoh karangan)*
 
-- `watch.batteryHistory.drain.aod` / `.off` *(1.0.1+)*: laju turun khusus waktu layar always-on / mati selama 14 hari; pasangan sampel dihitung hanya kalau dua-duanya melaporkan mode yang sama.
+- `watch.batteryHistory.drain.aod` / `.off` *(1.0.1+)*: drain rate khusus waktu layar always-on / mati selama 14 hari; pasangan sampel dihitung hanya kalau dua-duanya melaporkan mode yang sama.
 - `watch.batteryHistory`: ringkasan riwayat baterai per jam (bagian 3b; `series` hanya muncul dengan `?battery=N`). `null` kalau pembacaannya gagal, bagian lain laporan tetap keluar.
 - `snapshot`: info snapshot usage terakhir (`null` kalau belum ada atau gagal dibaca).
 - `watch.latest` / `lastSeenAgeSec`: entri terbaru dan umurnya (`null` kalau belum ada).
@@ -302,7 +302,7 @@ Suite `test/usage.test.ts` menguji:
 Suite `test/store.test.ts` menguji store snapshot dan store diag memakai satu client Redis bersama (client palsu bisa di-inject).
 - End-to-end HTTP `fetch()` ke server lokal
 
-Suite `test/battery.test.ts` menguji sandi/urai sampel, ring buffer 336 slot (slot 14 hari lalu tertimpa), dedupe `HSET`, perhitungan laju pengurasan (pasangan cas dan jarak > 3 jam dibuang, jendela 24 jam/7 hari), `?battery=N`, dan `batteryHistory: null` saat cuma pembacaan baterai yang gagal.
+Suite `test/battery.test.ts` menguji encode/decode sampel, ring buffer 336 slot (slot 14 hari lalu tertimpa), dedupe `HSET`, perhitungan drain rate (pasangan cas dan jarak > 3 jam dibuang, jendela 24 jam/7 hari), `?battery=N`, dan `batteryHistory: null` saat cuma pembacaan baterai yang gagal.
 
 Suite `test/diag.test.ts` menguji:
 - Parser `X-T3G-Diag`: semua key valid, wajib `v=1`, key asing & nilai di luar batas dibuang, header > 256 byte / non-ASCII ditolak, key dobel dan `__proto__` tidak bisa menimpa apa pun

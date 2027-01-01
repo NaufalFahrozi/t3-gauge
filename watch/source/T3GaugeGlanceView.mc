@@ -220,7 +220,7 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
         }
     }
 
-    //! Bar tipis seperti baterai: jalur gelap (merah redup kalau habis) + isi sepanjang SISA kuota.
+    //! Bar tipis seperti baterai: track gelap (merah redup kalau habis) + isi sepanjang SISA kuota.
     //! p = persen terpakai (warna tetap dari tingkat pemakaian).
     private function bar(dc as Graphics.Dc, x as Number, cy as Number, w as Number, hgt as Number, p as Number, stale as Boolean,
             blocked as Boolean) as Void {

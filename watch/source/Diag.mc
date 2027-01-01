@@ -14,7 +14,7 @@ import Toybox.Time;
 //!   bg/gl/ap   jumlah fetch per sumber (background / glance / app)
 //!   nf         jumlah notifikasi yang ditampilkan
 //!   nk/nt      notifikasi terakhir: "<provider c/g><jenis a/r/w><persen>" (mis. "ca93") / waktunya.
-//!              Jenis: a = peringatan ambang 5h, r = reset 5h ("Ready to use"), w = reset 5h tapi 7d
+//!              Jenis: a = peringatan threshold 5h, r = reset 5h ("Ready to use"), w = reset 5h tapi 7d
 //!              masih >= 90%, l = peringatan limit mingguan, b = reset mingguan (sejak 1.0.0).
 //!              Persen = persen TERPAKAI window itu (menu Diagnostics menampilkannya sebagai
 //!              sisa); dihilangkan kalau nggak diketahui (-1).
@@ -45,7 +45,7 @@ module Diag {
     const APP_VERSION = "1.0.1";
     const MAX_EV = 16;
     const MAX_EC = 10;
-    //! Anggaran header X-T3G-Diag (server menolak > 256 byte; sisa 16 byte untuk jaga-jaga).
+    //! Budget header X-T3G-Diag (server menolak > 256 byte; sisa 16 byte untuk jaga-jaga).
     const MAX_HDR = 240;
 
     //! Counter UI terkini milik app penuh (UiStats); null di background & glance.
@@ -137,7 +137,7 @@ module Diag {
         }
     }
 
-    //! prov "c"/"g"; kind 1 = peringatan ambang 5h, 2 = reset 5h, 3 = reset 5h tapi 7d >= 90%,
+    //! prov "c"/"g"; kind 1 = peringatan threshold 5h, 2 = reset 5h, 3 = reset 5h tapi 7d >= 90%,
     //! 4 = peringatan limit mingguan, 5 = reset mingguan; pct = persen TERPAKAI window itu, sama dengan kontrak telemetri lama (-1 = nggak diketahui; > 100 dipotong
     //! ke 100 supaya lolos validasi server). Tampilan sisa cuma di menu Diagnostics.
     function recordNotif(prov as String, kind as Number, pct as Number) as Void {

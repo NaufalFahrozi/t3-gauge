@@ -7,7 +7,7 @@ SDK terpasang lokal: **Connect IQ SDK 9.2.0** (`connectiq-sdk-win-9.2.0-2026-06-
 
 SDK terbaru online saat riset awal: **Connect IQ SDK 9.3.0** (rilis ~19–20 Oktober 2026 — [Get the SDK](https://developer.garmin.com/connect-iq/sdk), [Forum SDK 9.3.0](https://forums.garmin.com/developer/connect-iq/f/discussion/446575/sdk-what-else-is-new))
 
-> Catatan verifikasi: Riset ini menggabungkan dokumentasi resmi (`developer.garmin.com`), file konfigurasi & dokumentasi resmi bawaan SDK 9.2.0 + profil device `fr165` di mesin lokal, serta laporan praktisi di Garmin Developer Forums dan repositori GitHub open-source. Di bawah ini setiap klaim diberi label sumber (`[Resmi]`, `[Profil Device Lokal]`, atau `[Komunitas]`) dan hal yang belum bisa dipastikan tanpa uji di jam fisik ditandai terus terang.
+> Catatan verifikasi: Riset ini menggabungkan dokumentasi resmi (`developer.garmin.com`), file konfigurasi & dokumentasi resmi bawaan SDK 9.2.0 + profil device `fr165` di mesin lokal, serta laporan praktisi di Garmin Developer Forums dan repo GitHub open-source. Di bawah ini setiap klaim diberi label sumber (`[Resmi]`, `[Profil Device Lokal]`, atau `[Komunitas]`) dan hal yang belum bisa dipastikan tanpa uji di jam fisik ditandai terus terang.
 
 ---
 
@@ -173,7 +173,7 @@ Menurut dokumentasi resmi Garmin (`Core Topics > Glances`), ada dua mode lifecyc
    - **Penting meski `fr165` punya `liveUpdates: true`:** Tetap jaga `AppBase.onStart()` aman dari symbol non-`(:glance)`, karena di mode glance **hanya kode beranotasi `(:glance)` yang dimuat ke memori 64 KB** `[Resmi: Glances, Annotations]`.
 
 ### 4.3 Keterbatasan Penting `GlanceView`
-- **Tidak menerima input tombol/sentuh di dalam glance:** Hanya berfungsi sebagai kartu pratinjau; tap/select pada kartu akan meluncurkan `getInitialView()` (full app) `[Resmi: Glances, Entry Points]`.
+- **Tidak menerima input tombol/sentuh di dalam glance:** Hanya berfungsi sebagai kartu preview; tap/select pada kartu akan meluncurkan `getInitialView()` (full app) `[Resmi: Glances, Entry Points]`.
 - **Tidak mendukung `WatchUi.Layer` / page control:** Hanya boleh ada 1 `GlanceView`, tanpa `pushView` atau `Layer` `[Resmi: Toybox.WatchUi.GlanceView]` (`https://developer.garmin.com/connect-iq/api-docs/Toybox/WatchUi/GlanceView.html`).
 - **Clipping area ketat:** `dc` di `onUpdate(dc)` hanya mencakup `contentArea` (`261 x 124` px di `fr165`); teks yang terlalu lebar akan terpotong keras di batas `dc`, dan sistem sudah menggambar `launcherIcon` di kiri (`iconArea`), jadi teks di `GlanceView` cukup dimulai dekat `x = 0` (dengan sedikit padding) `[Komunitas: TempustGlanceView.mc]` (`https://github.com/tomasmelin/Tempust/blob/main/source/TempustGlanceView.mc`).
 - **Font & Karakter:** Hanya karakter ASCII (dan font standar seperti `Graphics.FONT_GLANCE`, `FONT_XTINY`, `FONT_TINY`) yang terjamin aman lintas perangkat; emoji sering tidak muncul `[Komunitas: GarminHomeAssistant Glance.md]` (`https://github.com/house-of-abbey/GarminHomeAssistant/blob/main/examples/Glance.md`), `[Profil Device Lokal: fr165/simulator.json memiliki font glanceFont & glanceNumberFont]`.

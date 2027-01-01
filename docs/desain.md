@@ -21,7 +21,7 @@ Dua reviewer independen, kesimpulan mereka hampir sama:
 
 | Masukan | Neon | Sonnet | Diambil? |
 |---|---|---|---|
-| Teks reset & baris AG pakai abu-abu gelap 0x555555 (kontras ~2,8:1), nyaris nggak kebaca | ya | ya | Ya: 0xAAAAAA untuk teks kedua, 0x2A2A2A/0x333333 untuk jalur bar |
+| Teks reset & baris AG pakai abu-abu gelap 0x555555 (kontras ~2,8:1), nyaris nggak kebaca | ya | ya | Ya: 0xAAAAAA untuk teks kedua, 0x2A2A2A/0x333333 untuk track bar |
 | Oranye 0xFF5500 terlalu mirip merah; header "Claude" oranye terbaca seperti peringatan | ya | ya | Ya: amber 0xFFAA00, nama provider putih (warna merek cukup di logo) |
 | Angka basi 95% jadi abu-abu = bahaya hilang | | ya | Ya: data lama diredupkan tapi warnanya tetap menunjukkan tingkat |
 | Window yang sudah reset masih tampil persen lama | | ya | Ya: tampil `--` |
@@ -126,7 +126,7 @@ Tambahan dari masukan pengguna (bukan dari reviewer):
   - Dites di simulator: `screenshots/notifikasi.png`.
   - **Didesain ulang 15 Des 2026** (masukan Nopal: "kayak ga niat", ikon launcher pecah, nggak ada logo provider). Brainstorm Gemini 4 Neon high, Neon dan Claude sama-sama memilih arah "satu cincin tebal + logo":
     - Layout notifikasi fr165 (`simulator.json`): preview = ikon 85x85 + judul (font small, subTitle nggak tampil); dibuka (DOWN) = ikon 56x56 + judul + body (font tiny). Teks selalu putih, jadi **ikon satu-satunya pembawa warna dan identitas**. Ikon lama = launcher 54 px yang di-upscale sistem, makanya pecah.
-    - Ikon 85x85 dari `watch/tools/make-notif-icons.py` (render 8x lalu Lanczos, diratakan ke latar hitam): logo resmi 40 px di dalam cincin 10 px. Peringatan = cincin merah 92% di atas jalur abu (90-99%) atau merah penuh (100%); reset = panah refresh hijau, atau kuning kalau 7d masih >= 90%. Cincin hijau penuh sengaja nggak dipakai karena di app cincin penuh artinya habis. Delapan bitmap (`scope="background"`), sistem yang memuatnya.
+    - Ikon 85x85 dari `watch/tools/make-notif-icons.py` (render 8x lalu Lanczos, diratakan ke latar hitam): logo resmi 40 px di dalam cincin 10 px. Peringatan = cincin merah 92% di atas track abu (90-99%) atau merah penuh (100%); reset = panah refresh hijau, atau kuning kalau 7d masih >= 90%. Cincin hijau penuh sengaja nggak dipakai karena di app cincin penuh artinya habis. Delapan bitmap (`scope="background"`), sistem yang memuatnya.
     - Judul dua baris untuk sekilas: `Claude · 93%` / `5h resets 1h19m`; reset: `Claude 5h reset` / `Ready to use` atau `7d still 96%`. Body nggak mengulang judul: `Back at 3:26 AM`, `7d 78% · in 2d5h`, reset credit (Claude, `0 reset credits` juga ditampilkan saat peringatan) atau `Claude/GPT 40%` (Gemini), dan sesi 5 jam provider satunya supaya kelihatan cadangannya masih lega.
     - Aksi custom nggak dipakai: aksi bawaan (buka app, tutup) sudah cukup.
     - Ditolak: dua cincin konsentris di ikon (celah 2 px dan logo 22 px saat diperkecil ke 56), badge pojok, glow/gradasi (banding di layar 16 bit), latar berwarna di belakang logo.
@@ -203,8 +203,8 @@ Perubahan putaran 5 (diverifikasi di simulator + review kode final):
   - **Halaman 3 (detail Gemini):** logo + judul `Gemini`, blok `5-hour` dan `Weekly` serupa, plus `Claude & GPT in Antigravity` **hanya tampil jika pernah terpakai (> 0%)**.
   - **Footer pintar (20 px):** membedakan `Laptop off · 46m ago` (`rx` > 15 mnt) vs `T3 closed · 45m ago` (`rx` baru tapi `t` lama), memakai durasi ringkas 1 satuan saat ada prefix agar muat di chord bawah layar bulat.
 - **Glance:** persen selalu tampil (Roboto Condensed Bold 30 px); bar dirapatkan ke 46 px supaya kasus terlebar `100% ↻59m` nggak terpotong bezel kanan. Saat data lama, ikon jam + persen redup.
-- **Menu Settings di jam (`Settings.mc`, tahan UP):** `Menu2` native untuk toggle `Alerts` (mematikan toggle ikut membersihkan jejak alert `"al"` agar nggak memicu notif reset basi saat dinyalakan lagi) dan putar ambang `Alert at` (`80%` / `90%` / `95%`).
-- **Hardening notifikasi (dari review Gemini Neon):** 10 ikon 85x85 (`dithering="none"`, tambah varian `warn` amber 82% untuk ambang 80%, kepala panah reset diperkecil & logo reset 36 px agar celahnya lega), `showNotif` dengan fallback otomatis tanpa `:icon`, perbaikan persen basi saat reset, `otherText` cek window kadaluwarsa, deduplikasi reset `0` vs valid, dan `Fetch.persist` return boolean agar snapshot lama nggak memicu `checkAlerts`. Jalur `onTemporalEvent` dengan `:icon` masih perlu dicek di jam asli.
+- **Menu Settings di jam (`Settings.mc`, tahan UP):** `Menu2` native untuk toggle `Alerts` (mematikan toggle ikut membersihkan jejak alert `"al"` agar nggak memicu notif reset basi saat dinyalakan lagi) dan putar threshold `Alert at` (`80%` / `90%` / `95%`).
+- **Hardening notifikasi (dari review Gemini Neon):** 10 ikon 85x85 (`dithering="none"`, tambah varian `warn` amber 82% untuk threshold 80%, kepala panah reset diperkecil & logo reset 36 px agar celahnya lega), `showNotif` dengan fallback otomatis tanpa `:icon`, perbaikan persen basi saat reset, `otherText` cek window kadaluwarsa, deduplikasi reset `0` vs valid, dan `Fetch.persist` return boolean agar snapshot lama nggak memicu `checkAlerts`. Jalur `onTemporalEvent` dengan `:icon` masih perlu dicek di jam asli.
 - **Screenshot simulator v1 (putaran 5):** seluruh screenshot tampilan aktif di `docs/screenshots/` di-refresh langsung dari simulator dengan alpha transparan bersih (500×750): `glance.png`, `glance-kritis.png`, `glance-data-lama.png`, `app.png`, `app-kritis.png`, `app-claude.png`, `app-gemini.png`, `app-settings.png`, `app-data-lama.png`, `app-error.png`, `notifikasi.png`, `notifikasi-detail.png`, dan `notifikasi-reset.png` (empat file arsip ronde 4 — `app-halaman2.png`, `app-kosong.png`, `app-loading.png`, `glance-kosong.png` — tetap disimpan untuk riwayat). Animasi hero README memakai WebP 60 fps (`docs/media/hero.webp`) menggantikan GIF 6-frame lama (`rings.gif`).
 
 ## v0.3.1: hardening watch (tanpa perubahan arah desain)
@@ -223,7 +223,7 @@ Audit SDK & UX setelah notifikasi `v0.3.1` tampil di Forerunner 165 asli menemuk
 
 - **10 ikon 56×56 RGBA native 1:1 (`watch/tools/make-notif-icons.py`, `drawables.xml`):**
   - Ukuran diturunkan ke `56×56` (`pad=1` → diameter luar `54 px`, `RING_W=6` → lubang dalam `42 px`, logo `28 px` untuk alert dan `24 px` untuk reset) dan **tidak lagi diratakan ke RGB hitam** — disimpan langsung RGBA dengan `automaticPalette="false" dithering="none" compress="true"` sehingga terkompilasi sebagai 16-bpp + alpha plane (`flags=0x001f`, 0 palette) dan menyatu mulus di atas gradien notifikasi Garmin OS tanpa kotak hitam maupun crop.
-  - Jalur kosong dinaikkan ke `#4A4A4A`, sweep `crit` diturunkan ke `86%` (celah ~15 px agar jelas beda dari `full` 100% di AMOLED), dan kepala panah reset disesuaikan (`gap=54`, `L=1.75w`, `Wd=1.1w`). Logo resmi hi-res di-composite langsung di skala target 28/24 px.
+  - Track kosong dinaikkan ke `#4A4A4A`, sweep `crit` diturunkan ke `86%` (celah ~15 px agar jelas beda dari `full` 100% di AMOLED), dan kepala panah reset disesuaikan (`gap=54`, `L=1.75w`, `Wd=1.1w`). Logo resmi hi-res di-composite langsung di skala target 28/24 px.
 - **Copywriting anti-basi & edge cases (`Alerts.mc`, `Fmt.mc`):**
   - Judul alert 2 baris memakai jam absolut: `Claude 5h · 93%` / `Resets 8:12 PM` (atau `Limit reached` / `Limit high` bila `reset == 0`).
   - Body ringkas 3 baris (menghapus `Back at ...`): `7d` hanya menyertakan waktu reset absolut `whenText` saat `>= 70%`; Claude memakai `"No reset credits"` saat `alert && r == 0` (konsisten dengan halaman 2); Gemini menampilkan window penentu `Claude/GPT 5h`/`7d` dalam 1 baris; provider cadangan beralih ke `7d <pw>%` bila `7d >= 90%` (kecuali `5h` lebih tinggi) supaya nggak wrap ke 2 baris di layar bulat.
@@ -244,15 +244,15 @@ Yang berubah:
 - **Halaman 1:** panjang busur = sisa. Cincin penuh = belum terpakai, lalu mengosong balik ke arah jam 12. Teksnya `5h 58% left` dan `7d 37%`; kalau sisa <= 30%, baris mingguan jadi `7d 22% · 2d`.
 - **Halaman 2/3:** `58% left` di kanan label, bar = sisa. Baris `Claude & GPT in Antigravity` juga sisa.
 - **Glance:** dua bar mengosong seperti baterai, angkanya sisa (`58%`). Mulai sisa <= 30% yang tampil sisa window penentu + reset ringkas (`7% ↻1h`, `28% ↻3d`).
-- **Kuota habis:** jalur cincin/bar jadi merah redup (`0xA02222`, data lama `0x5A1C1C`). Tanpa ini, habis (busur nol) kelihatan sama persis dengan belum ada data (jalur `0x383838` doang), padahal itu dua kabar yang jauh beda.
+- **Kuota habis:** track cincin/bar jadi merah redup (`0xA02222`, data lama `0x5A1C1C`). Tanpa ini, habis (busur nol) kelihatan sama persis dengan belum ada data (track `0x383838` doang), padahal itu dua kabar yang jauh beda.
 - **Notifikasi:** judul `Claude 5h · 7% left`, ikon ikut cincin app: busur amber 18% untuk `warn`, busur merah 10% untuk `crit`, cincin kosong merah redup untuk `full`. Ikon reset (panah hijau/kuning) tetap.
 - **Settings & Diagnostics:** `Alert at` jadi `5h at 10% left` (siklus 20/10/5% left), riwayat alert dan event juga dalam sisa.
 - **Jam 24 jam selalu (keputusan Nopal, 16 Des 2026):** semua jam reset (halaman detail, notifikasi, baris mingguan) pakai format 24 jam `18:28` / `Fri 22:08` tanpa AM/PM, apa pun setelan 12/24 jam di perangkat. Lebih pendek (nggak ada ` PM`) dan sama dengan cara Nopal baca jam.
 - **Pusher:** pembulatan persen nggak boleh lagi membulatkan ke 0 atau 100. Dulu 99,6% terpakai jadi 100 nggak terlalu kerasa, sekarang itu artinya jam bilang `0% left` padahal masih bisa dipakai.
 
 Yang sengaja nggak berubah:
-- **Kontrak data.** Snapshot `v:1`, endpoint, dan telemetri tetap persen terpakai; `100 - x` cuma terjadi di jam saat menampilkan. Ambang alert juga tetap disimpan 80/90/95 terpakai, jadi setelan lama terbawa tanpa migrasi.
-- **Ambang & warna tetap dihitung dari persen terpakai.** Titik pindahnya sama persis dengan dulu, cuma kalau dibaca dari sisi sisa jadi: hijau > 30%, amber 11–30%, merah <= 10%.
+- **Kontrak data.** Snapshot `v:1`, endpoint, dan telemetri tetap persen terpakai; `100 - x` cuma terjadi di jam saat menampilkan. Threshold alert juga tetap disimpan 80/90/95 terpakai, jadi setelan lama terbawa tanpa migrasi.
+- **Threshold & warna tetap dihitung dari persen terpakai.** Titik pindahnya sama persis dengan dulu, cuma kalau dibaca dari sisi sisa jadi: hijau > 30%, amber 11–30%, merah <= 10%.
 - **Kata `left` cuma dipasang di tempat yang muat dan perlu:** angka 5h di halaman 1, angka di halaman detail, dan judul notifikasi. Glance, baris `7d`, baris Antigravity, dan body notifikasi tanpa `left` supaya nggak terpotong layar bulat atau wrap; konteksnya sudah dibawa angka di dekatnya.
 - **Layout.** Posisi, font, ukuran cincin, dan struktur 3 halaman sama dengan putaran 5.
 
@@ -326,7 +326,7 @@ Polesan gabungan (kalau beda pendapat, ikut mayoritas):
 | Busur mepet tepi; R 180 → 177, bead lebih kecil, kecil lagi saat ≤ 10% | Hydrogen, Neon | Ya |
 | Busur 3 → 4 px | Sonnet | Ya |
 | Hapus tick kalibrasi | Sonnet | **Tidak** (2 juri lain mempertahankan, digeser ke dalam dan dicerahkan) |
-| Buang 7 ruas mingguan, cukup tag `7D` | Sonnet | **Tidak** (2 juri mempertahankan; ruas diperjelas: jalur `#383838`, celah 3,4%) |
+| Buang 7 ruas mingguan, cukup tag `7D` | Sonnet | **Tidak** (2 juri mempertahankan; ruas diperjelas: track `#383838`, celah 3,4%) |
 | Grup logo + angka di-center pada slot tetap | semua | Ya (195 ± 64) |
 | Naikkan kontras tanggal/kuota/vitals; hati solid kecil; baterai pakai terminal | semua | Ya |
 | Hijau lebih kalem | Hydrogen | Ya (`#35A870`) |
@@ -334,7 +334,7 @@ Polesan gabungan (kalau beda pendapat, ikut mayoritas):
 
 ### Cek akhir (Gemini 4 Neon) atas versi yang dipoles
 
-Hasil: "hampir siap", 4 hal diperbaiki sebelum dibangun: tag `7D` jadi abu 12 px dengan jarak 8 px (merah + rapat terbaca `67D`); jalur 7 ruas ikut merah redup saat 0%; saat data lama jam tetap terang dan umur data diberi amber redup tanpa ikon jam yang terlalu kecil; always-on memakai tata letak jam yang sama dengan mode aktif (bukan satu string yang melar), geser ±6 px, dan HR/baterai diberi ikon abu supaya nggak terbaca empat angka acak (saran membuang vitals di always-on **tidak** diambil karena HR + baterai wajib). Nol bertitik JetBrains Mono diganti nol polos untuk semua angka.
+Hasil: "hampir siap", 4 hal diperbaiki sebelum dibangun: tag `7D` jadi abu 12 px dengan jarak 8 px (merah + rapat terbaca `67D`); track 7 ruas ikut merah redup saat 0%; saat data lama jam tetap terang dan umur data diberi amber redup tanpa ikon jam yang terlalu kecil; always-on memakai layout jam yang sama dengan mode aktif (bukan satu string yang melar), geser ±6 px, dan HR/baterai diberi ikon abu supaya nggak terbaca empat angka acak (saran membuang vitals di always-on **tidak** diambil karena HR + baterai wajib). Nol bertitik JetBrains Mono diganti nol polos untuk semua angka.
 
 ### Ronde 5: Nopal memilih Chronograph
 
@@ -351,23 +351,23 @@ Gabungan masukan (kalau beda, ikut mayoritas):
 | Jarum menit 160 px kependekan (kelihatan mainan); 181–184 px sampai minute track | Ya: 183; jam 112 |
 | Faset jarum rhodium hangat + baja, bukan putih datar | Ya (`#F2F2EE`/`#6C7076`); outline hitam ditipiskan ke 2,2 px (Neon mau buang, Hydrogen mau 3 px) |
 | Indeks bergaris hitam tengah terbaca wireframe; baton bersegi meruncing, indeks 6 pendek, pip terakota di 12 | Ya |
-| Arc hijau di luar subdial = ring Apple Watch | Ya: jalur status masuk ke dalam bingkai + redline permanen 0–10% |
+| Arc hijau di luar subdial = ring Apple Watch | Ya: track status masuk ke dalam bingkai + redline permanen 0–10% |
 | Angka kuota 15 px terlalu kecil; taruh di celah bawah subdial | Ya: 24 px |
 | Kotak tanggal = tombol CSS; hati + baterai = status bar HP | Ya: aperture bevel + trio `BPM` · tanggal · `PWR`, tanpa ikon (merah cuma untuk kuota kritis) |
 | Signature dua tingkat `T3` / `GAUGE` | Ya; sub-label `5H QUOTA` (Hydrogen/Neon) **tidak** dipakai, cukup dua tingkat |
 | Microprint `LOCAL ▮ HOST` (plesetan SWISS MADE), pemberat jarum detik = kursor blok terminal | Ya, keduanya |
 | Snailing nggak kelihatan (Sonnet) vs dicerahkan (Hydrogen/Neon) | Dicerahkan ke `#15171A` |
-| Always-on: jarum kerangka, tick tipis, kuota redup, geser tiap menit | Ya |
+| Always-on: jarum skeleton, tick tipis, kuota redup, geser tiap menit | Ya |
 
 ### Cek akhir (Claude Sonnet): "siap dibangun"
 
-Diperbaiki: angka kuota otomatis tukar posisi dengan logo kalau tertutup jarum jam/menit; 0% = seluruh jalur merah redup, tanpa data = redline ikut abu; logo digambar setelah jarum subdial dengan backplate; angka + bar baterai ikut amber/merah saat ≤ 20/10%; trio jam 6 sebaris (baseline 294) dengan label 11 px; `~100` dipisah jadi `100` + tilde kecil; always-on ikut aturan basi/perkiraan/tanpa data/habis dan **tetap menampilkan HR + baterai** (wajib bagi Nopal).
+Diperbaiki: angka kuota otomatis tukar posisi dengan logo kalau tertutup jarum jam/menit; 0% = seluruh track merah redup, tanpa data = redline ikut abu; logo digambar setelah jarum subdial dengan backplate; angka + bar baterai ikut amber/merah saat ≤ 20/10%; trio jam 6 sebaris (baseline 294) dengan label 11 px; `~100` dipisah jadi `100` + tilde kecil; always-on ikut aturan basi/perkiraan/tanpa data/habis dan **tetap menampilkan HR + baterai** (wajib bagi Nopal).
 
 ### Ronde 7: Nopal minta buang `T3 GAUGE`, ganti jarum mekanik, dan suka subdial baterai
 
-Nopal: tulisan `T3 GAUGE` nggak penting; jarum dauphine "kayak jam beneran, nggak masuk sama tema layar digital"; suka ide subdial baterai di jam 6 tapi juga suka C1+, keputusan diserahkan. Diuji dua tata letak (L1 bi-compax tanpa signature, L2 tri-compax baterai di 6) × tiga jarum modern (H1 pil berkanal, H2 hairline + cincin, H3 blok + ujung kursor).
+Nopal: tulisan `T3 GAUGE` nggak penting; jarum dauphine "kayak jam beneran, nggak masuk sama tema layar digital"; suka ide subdial baterai di jam 6 tapi juga suka C1+, keputusan diserahkan. Diuji dua layout (L1 bi-compax tanpa signature, L2 tri-compax baterai di 6) × tiga jarum modern (H1 pil berkanal, H2 hairline + cincin, H3 blok + ujung kursor).
 
-| Juri | Tata letak | Jarum | Mingguan |
+| Juri | Layout | Jarum | Mingguan |
 |---|---|---|---|
 | Hydrogen | L2 (L1 jadi kosong di atas tanpa signature) | H3, ditipiskan | Tidak |
 | Neon | L2 | H3, poros jadi bulat, indeks jadi datar | Tidak |
@@ -409,7 +409,7 @@ Nopal suka sekali Cermin, minta review lagi dan minta HR pakai **gelombang jantu
 | Hydrogen | E3, maks 3 detak | baterai kritis jangan merah, label lebih terang, HR tinggi terakota |
 | Neon | E3, maks 3 detak | baterai kritis oranye + `LOW`, teks mikro 12 px, `~` + 3 digit, jarum AOD berisi hitam |
 
-Keputusan: **E3** (mayoritas) dengan ambang detak Hydrogen (1 di bawah 75, jadi saat istirahat tetap satu detak bersih seperti maunya Opus) dan kepala 2 px / ekor 1,2 px; merah eksklusif kuota; label 12 px; titik mingguan r=3,5; angka 3 digit 21 px + tilde superscript; halo jarum 3 px; yang diredupkan saat tertimpa jarum cuma bar/gelombang (angka tetap terang). Cincin halus subdial **dipertahankan** (Neon/Hydrogen memujinya, hanya Opus yang mau membuang).
+Keputusan: **E3** (mayoritas) dengan threshold detak Hydrogen (1 di bawah 75, jadi saat istirahat tetap satu detak bersih seperti maunya Opus) dan kepala 2 px / ekor 1,2 px; merah eksklusif kuota; label 12 px; titik mingguan r=3,5; angka 3 digit 21 px + tilde superscript; halo jarum 3 px; yang diredupkan saat tertimpa jarum cuma bar/gelombang (angka tetap terang). Cincin halus subdial **dipertahankan** (Neon/Hydrogen memujinya, hanya Opus yang mau membuang).
 
 ## Putaran 8 (v1.0.0): limit yang benar-benar menghentikan (25 Des 2026)
 
@@ -424,7 +424,7 @@ Aturannya sekarang satu, `Usable.weekRules`: kalau limit mingguan habis, atau cu
 
 ### Review
 
-Juri: Gemini Neon, Gemini Helium, Claude Sonnet, terpisah, dari tangkapan simulator dengan angka contoh.
+Juri: Gemini Neon, Gemini Helium, Claude Sonnet, terpisah, dari screenshot simulator dengan angka contoh.
 
 | | Neon | Helium | Sonnet |
 |---|---|---|---|
@@ -435,7 +435,7 @@ Juri: Gemini Neon, Gemini Helium, Claude Sonnet, terpisah, dari tangkapan simula
 Yang diubah setelah ronde 1:
 
 - Ketiganya menolak hal yang sama: 5 jam yang terblokir digambar hijau redup, padahal hijau redup sudah berarti "data lama", dan cincin hijau penuh mengalahkan angka 0%. Sekarang abu netral (`COLOR_BLOCKED`).
-- Dua juri: jalur merah 0% terlalu terang sampai terbaca sebagai cincin penuh. Digelapkan (`COLOR_EMPTY`).
+- Dua juri: track merah 0% terlalu terang sampai terbaca sebagai cincin penuh. Digelapkan (`COLOR_EMPTY`).
 
 Setelah ronde 2, Neon dan Sonnet menemukan bug lama di glance: 5 jam habis + mingguan sisa 5% tampil "5%", bukan "0%". Diperbaiki di `Store.fullest` + tes; sesudah itu dicek sendiri di simulator, tanpa ronde juri baru.
 
@@ -447,7 +447,7 @@ Nopal: jarum detik yang berdetak tiap detik terasa "out of the place", minta sap
 
 **Gerak:** Timer 50 ms (minimum Connect IQ, jadi paling cepat 20 frame per detik). Di simulator terukur ±20 frame per detik, dan posisi jarum selisih paling jauh 0,08 detik dari jam laptop selama 30 detik, termasuk saat menit berganti. Semua yang di bawah jarum disimpan di buffer supaya satu frame ringan. Di Forerunner 165 asli: 18,5–19,6 frame per detik selama layar aktif 10 detik penuh, ±26 ms per frame (`node watch/logs.mjs --enable --caliber`).
 
-**Crash di jam asli (sudah diperbaiki):** `Timer.start` di `onShow` ditolak firmware (`Permission Required`) walaupun `getDisplayMode()` sudah `HIGH_POWER`. Sekarang timer cuma dinyalakan di `onExitSleep`; kalau watch face muncul tanpa itu, `onUpdate` meminta frame berikutnya sendiri (maks 15 detik). Kuota dan tata letak juga cuma dihitung ulang saat menit atau datanya berubah, karena tadinya satu frame per detik memakan ±87 ms. Terbukti di jam asli setelah versi rilis dipasang: 14 sesi, 0 crash baru (9 di antaranya lewat jalur tanpa `onExitSleep` yang dulu crash), ±21 ms per frame.
+**Crash di jam asli (sudah diperbaiki):** `Timer.start` di `onShow` ditolak firmware (`Permission Required`) walaupun `getDisplayMode()` sudah `HIGH_POWER`. Sekarang timer cuma dinyalakan di `onExitSleep`; kalau watch face muncul tanpa itu, `onUpdate` meminta frame berikutnya sendiri (maks 15 detik). Kuota dan layout juga cuma dihitung ulang saat menit atau datanya berubah, karena tadinya satu frame per detik memakan ±87 ms. Terbukti di jam asli setelah versi rilis dipasang: 14 sesi, 0 crash baru (9 di antaranya lewat jalur tanpa `onExitSleep` yang dulu crash), ±21 ms per frame.
 
 **Bentuk:** lima varian dari simulator (A garis lama, B pemberat balok, C tick menyala, F balok + ekor cahaya, G penunjuk mengambang + ekor).
 

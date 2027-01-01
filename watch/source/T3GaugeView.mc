@@ -128,8 +128,8 @@ class T3GaugeView extends WatchUi.View {
             if (Fetch.secondsSince("ok") >= Fetch.APP_MIN_SEC) {
                 refresh();
             } else {
-                // Snapshot baru saja disimpan glance (proses glance nggak menerbitkan complication):
-                // terbitkan sekarang supaya watch face langsung kebagian.
+                // Snapshot baru saja disimpan glance (proses glance nggak publish complication):
+                // publish sekarang supaya watch face langsung kebagian.
                 Publish.update();
             }
         }
@@ -493,9 +493,9 @@ class T3GaugeView extends WatchUi.View {
         dc.drawBitmap(x - logo.getWidth() / 2, y - logo.getHeight() / 2, logo);
     }
 
-    //! Jalur gelap penuh (merah redup kalau kuota habis) + busur SISA searah jarum jam dari jam 12, jadi
+    //! Track gelap penuh (merah redup kalau kuota habis) + busur SISA searah jarum jam dari jam 12, jadi
     //! cincin mengosong seperti baterai. Ujungnya bulat supaya sisa 1% tetap kelihatan sebagai titik (di
-    //! jam asli busur 1% tadinya terlihat seperti cincin mati). p = persen terpakai; -1 = jalur saja.
+    //! jam asli busur 1% tadinya terlihat seperti cincin mati). p = persen terpakai; -1 = track saja.
     private function ring(dc as Graphics.Dc, x as Number, y as Number, r as Number, w as Number, p as Number, stale as Boolean,
             blocked as Boolean) as Void {
         dc.setPenWidth(w);

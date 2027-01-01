@@ -23,7 +23,7 @@
 //   SNAPSHOT_URL   https://<endpoint>/api/usage
 //   READ_TOKEN     token baca endpoint
 //   CIQ_DEV_KEY    path developer key .der (WAJIB, simpan di luar repo)
-//   NOTIFY         0 = matikan notifikasi secara default (default nyala; ambang 20/10/5% left bisa diubah di menu jam)
+//   NOTIFY         0 = matikan notifikasi secara default (default nyala; threshold 20/10/5% left bisa diubah di menu jam)
 //   CIQ_SDK        folder SDK (default: SDK aktif dari %APPDATA%\Garmin\ConnectIQ\current-sdk.cfg)
 //   CIQ_DEVICE     default fr165
 

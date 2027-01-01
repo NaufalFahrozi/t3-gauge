@@ -46,7 +46,7 @@ class T3FaceView extends WatchUi.WatchFace {
     var _timer as Timer.Timer?;
     var _buf as Graphics.BufferedBitmap?;
     var _tick as Number? = null;   // waktu (detik dalam hari) isi dial terakhir dicek; null = harus dicek sekarang
-    // Isi terakhir yang sudah diperiksa; selama sama, kuota dan tata letak nggak dihitung ulang tiap detik.
+    // Isi terakhir yang sudah diperiksa; selama sama, kuota dan layout nggak dihitung ulang tiap detik.
     var _min as Number = -1;
     var _pay as String?;
     var _bat as Number = -1;
@@ -277,7 +277,7 @@ class T3FaceView extends WatchUi.WatchFace {
     }
 
     //! Semua yang di bawah jarum. all = gambar semuanya (dc layar); selain itu cuma bagian yang berubah (dc buffer).
-    //! Dipanggil tiap detik, jadi kuota dan tata letak (yang mahal) cuma dihitung saat menit, payload, atau baterai
+    //! Dipanggil tiap detik, jadi kuota dan layout (yang mahal) cuma dihitung saat menit, payload, atau baterai
     //! berubah; HR cukup menggambar ulang blok atas.
     function drawFace(dc as Graphics.Dc, min as Number, all as Boolean) as Void {
         var vit = _data.vitals();
@@ -648,7 +648,7 @@ class T3FaceView extends WatchUi.WatchFace {
         dc.setColor(batt <= 20 ? 0x8C6120 : 0x7A7A76, Graphics.COLOR_TRANSPARENT);
         Ink.textB(dc, cx, 311 + off[1], _fAod, batt.format("%d"), Graphics.TEXT_JUSTIFY_CENTER);
 
-        // Jarum kerangka: garis tepi 1,5 px, isi hitam supaya menutupi busur di belakangnya.
+        // Jarum skeleton: garis tepi 1,5 px, isi hitam supaya menutupi busur di belakangnya.
         aodHand(dc, cx, cy, _hDeg, 95, 3.25);
         aodHand(dc, cx, cy, _mDeg, 168, 2.0);
         dc.setColor(0x989892, Graphics.COLOR_TRANSPARENT);
@@ -671,7 +671,7 @@ class T3FaceView extends WatchUi.WatchFace {
     }
 
     //! Jarum menit merayap 6 derajat per menit: kotak dianggap tertimpa kalau kena di awal, tengah, atau akhir menit
-    //! ini, jadi tata letaknya cuma bisa berubah saat menit berganti.
+    //! ini, jadi layout-nya cuma bisa berubah saat menit berganti.
     function minuteHits(boxCx as Number, top as Number, bottom as Number, halfW as Number) as Boolean {
         return Geo.handHits(_m0, 168, boxCx, top, bottom, halfW) || Geo.handHits(_m0 + 3.0, 168, boxCx, top, bottom, halfW)
             || Geo.handHits(_m1, 168, boxCx, top, bottom, halfW);

@@ -17,7 +17,7 @@ module Prefs {
         return (v instanceof Boolean) ? v as Boolean : Config.NOTIFY;
     }
 
-    //! Ambang persen TERPAKAI sesi 5 jam untuk notifikasi peringatan (default 90). Disimpan sebagai
+    //! Threshold persen TERPAKAI sesi 5 jam untuk notifikasi peringatan (default 90). Disimpan sebagai
     //! persen terpakai (kompatibel dengan setelan versi lama); menu menampilkannya sebagai sisa.
     function alertAt() as Number {
         var v = Application.Storage.getValue("nAt");
@@ -63,7 +63,7 @@ module SettingsMenu {
         }
     }
 
-    //! "5h at 10% left" (ambang terpakai 90 -> sisa 10).
+    //! "5h at 10% left" (threshold terpakai 90 -> sisa 10).
     function atText(n as Number) as String {
         return "5h at " + (100 - n).format("%d") + "% left";
     }

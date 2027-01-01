@@ -61,13 +61,13 @@ Alur `refreshProviders {limitsOnly:true, instanceId:"antigravity"}`:
 
 T3 sendiri juga mengecek provider berkala (`providerHealthRefreshInterval`: profil `balanced` 5 menit, `performance` 1 menit, `battery-saver` 15 menit), tapi hanya selama `BackgroundPolicy.shouldRunScopeWork` mengizinkan: host nggak sedang terkunci/hemat daya sesuai profil dan ada klien T3 yang aktif melapor. Begitu app T3 nggak aktif, cache Antigravity berhenti diperbarui kecuali ada yang minta.
 
-Akibatnya di pusher lama: (a) refresh di umur 180–300 dtk selalu jatuh di jendela throttle (no-op), dan (b) refresh yang **berhasil** memicu probe pun terlihat gagal karena `getConfig` langsung sesudah RPC masih berisi `checkedAt` lama. Hitungan `stuck` Antigravity terus naik (sempat 51), jadi backoff mentok 30 menit permanen dan kesegaran Gemini sepenuhnya bergantung pada interval T3. Dari 74 refresh Antigravity di log: 28 memicu probe (`checkedAt` 1–6 dtk setelah permintaan), 35 jatuh di throttle (`checkedAt` 185–246 dtk sebelum permintaan), sisanya data nggak cukup.
+Akibatnya di pusher lama: (a) refresh di umur 180–300 dtk selalu jatuh di jendela throttle (no-op), dan (b) refresh yang **berhasil** memicu probe pun terlihat gagal karena `getConfig` langsung sesudah RPC masih berisi `checkedAt` lama. Hitungan `stuck` Antigravity terus naik (sempat 51), jadi backoff mentok 30 menit permanen dan freshness Gemini sepenuhnya bergantung pada interval T3. Dari 74 refresh Antigravity di log: 28 memicu probe (`checkedAt` 1–6 dtk setelah permintaan), 35 jatuh di throttle (`checkedAt` 185–246 dtk sebelum permintaan), sisanya data nggak cukup.
 
 Penjadwalan pusher sekarang (`pusher/push.mjs`):
 
 - Antigravity baru diminta refresh kalau umurnya ≥ 300 + 20 dtk (`staleAfterMs`), jadi permintaan selalu di luar jendela throttle dan jarak antar-probe tetap ≥ 5 menit.
 - Setelah RPC, pusher membaca ulang file cache (bukan `getConfig` ~900 KB) sampai 15 dtk sampai `checkedAt` maju. Probe yang selesai lebih lambat lagi dihitung sukses di run berikutnya (`reconcileStuck`: `checkedAt` ≥ waktu percobaan).
-- Backoff cuma untuk refresh yang benar-benar nggak menghasilkan probe. Setelah 2 kali beruntun begitu, pusher memakai `fresh:true` (sekali per jeda backoff) supaya probe tetap jalan walau health check T3 bermasalah; frekuensinya tetap nggak lebih sering dari interval probe T3 sendiri karena ambang umur & backoff di atas tetap berlaku.
+- Backoff cuma untuk refresh yang benar-benar nggak menghasilkan probe. Setelah 2 kali beruntun begitu, pusher memakai `fresh:true` (sekali per jeda backoff) supaya probe tetap jalan walau health check T3 bermasalah; frekuensinya tetap nggak lebih sering dari interval probe T3 sendiri karena threshold umur & backoff di atas tetap berlaku.
 - Simulasi ulang di timeline 1.500 run terakhir (asumsi probe yang diminta selalu jalan): umur Gemini < 5 menit 85%, 5–10 menit 15%, > 10 menit 0% (pusher lama: 55,6% < 10 menit). Belum terverifikasi: episode probe yang nggak jalan berjam-jam (17 Des pagi, trace T3-nya sudah terotasi) apakah tertolong `fresh:true` atau memang akun Antigravity sedang logout.
 
 ## 2. Ukuran dan bentuk JSON

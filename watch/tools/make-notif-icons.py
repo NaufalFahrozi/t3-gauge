@@ -9,9 +9,9 @@ supaya menyatu mulus di atas gradien latar notifikasi Garmin OS.
 Notifikasi dikirim dari background (memori 64 KB), jadi ikonnya bitmap jadi, bukan digambar saat jalan.
 Komposisi mengikuti tampilan app: logo provider resmi di tengah cincin. Sejak v0.4.0 cincin = SISA kuota
 (mengosong seperti baterai, sama dengan app):
-  - warn: busur amber 18% (sisa) di atas jalur abu (80-89% terpakai, saat ambang alert diset 80%).
-  - crit: busur merah 10% (sisa) di atas jalur abu (90-99% terpakai).
-  - full: jalur kosong merah redup tanpa busur (100% terpakai, habis total; sama dengan jalur app).
+  - warn: busur amber 18% (sisa) di atas track abu (80-89% terpakai, saat threshold alert diset 80%).
+  - crit: busur merah 10% (sisa) di atas track abu (90-99% terpakai).
+  - full: track kosong merah redup tanpa busur (100% terpakai, habis total; sama dengan track app).
   - reset: cincin hijau dengan kepala panah (simbol "terisi lagi").
   - resetw: sama tapi kuning, untuk reset saat limit mingguan masih >= 90% terpakai (sisa <= 10%).
 
@@ -32,7 +32,7 @@ TRACK = (0x4A, 0x4A, 0x4A, 255)
 CRIT = (0xFF, 0x40, 0x40, 255)
 OK = (0x33, 0xDD, 0x77, 255)
 WARN = (0xFF, 0xAA, 0x00, 255)
-EMPTY = (0xA0, 0x22, 0x22, 255)  # Store.COLOR_CRIT_DIM: jalur kuota habis di app
+EMPTY = (0xA0, 0x22, 0x22, 255)  # Store.COLOR_CRIT_DIM: track kuota habis di app
 RING_W = 6          # tebal cincin (px di 56x56); diameter luar 54 px, lubang dalam 42 px
 LOGO = 28           # sisi logo (px) untuk warn/crit/full (tajam seperti glance, moat 7 px/sisi)
 LOGO_RESET = 24     # jarak aman dari sayap dalam kepala panah (moat 9 px/sisi)

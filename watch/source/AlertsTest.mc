@@ -10,7 +10,7 @@ function test_alerts_weekStep(logger as Logger) as Boolean {
     var ok = Alerts.weekStep(null, 99, r, 100, now) == Alerts.WEEK_NONE      // belum habis
         && Alerts.weekStep(null, 100, r, 100, now) == Alerts.WEEK_ALERT      // habis: sekali
         && Alerts.weekStep(r, 100, r + 60, 100, now) == Alerts.WEEK_NONE     // sudah diberi tahu
-        && Alerts.weekStep(null, 82, r, 80, now) == Alerts.WEEK_ALERT        // akun mingguan saja, ambang 80
+        && Alerts.weekStep(null, 82, r, 80, now) == Alerts.WEEK_ALERT        // akun mingguan saja, threshold 80
         && Alerts.weekStep(r, 100, r + 600000, 100, now) == Alerts.WEEK_ALERT; // window mingguan berikutnya
     ok = ok && Alerts.weekStep(r, 0, now + 600000, 100, now) == Alerts.WEEK_BACK     // kuota kembali
         && Alerts.weekStep(now - 5, -1, 0, 100, now) == Alerts.WEEK_BACK     // waktunya lewat, data belum baru
