@@ -13,17 +13,6 @@ module Geo {
         return [cx + r * Math.sin(a), cy - r * Math.cos(a)] as [Float, Float];
     }
 
-    //! Sudut desain -> derajat drawArc Connect IQ (0° = jam 3, berlawanan jarum jam), 0..359.
-    function ciq(deg as Numeric) as Number {
-        var d = (90 - deg.toFloat()).toNumber() % 360;
-        return d < 0 ? d + 360 : d;
-    }
-
-    //! Skala subdial 270° dari 225° (0%) searah jarum jam.
-    function subAngle(pct as Numeric) as Float {
-        return 225.0 + 270.0 * pct.toFloat() / 100.0;
-    }
-
     function hourDeg(h as Number, m as Numeric) as Float {
         return (((h % 12) + m / 60.0) * 30.0).toFloat();
     }

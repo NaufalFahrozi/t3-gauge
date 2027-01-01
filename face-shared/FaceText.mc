@@ -32,6 +32,17 @@ module FaceText {
         return ageShort(sec) + " AGO";
     }
 
+    //! [jam reset "HH:MM", hari "TUE" kalau bukan hari ini] dari satu slot; ["", ""] kalau nggak diketahui.
+    //! clockSec = detik dalam hari dari jam yang tampil, today = hari ini (1 = Minggu).
+    function reset(s as Slot, now as Number, clockSec as Number, today as Number) as Array<String> {
+        if (s.reset <= 0) {
+            return ["", ""];
+        }
+        var min = Dial.localMin(s.reset, now, clockSec);
+        var days = min / 1440;
+        return [Dial.hhmm(min), days > 0 ? dow((today - 1 + days) % 7 + 1) : ""];
+    }
+
     //! Angka vital: "--" kalau nggak ada (null / negatif).
     function vital(v as Number?) as String {
         return (v == null || v < 0) ? "--" : v.format("%d");

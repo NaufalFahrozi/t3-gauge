@@ -16,20 +16,12 @@ function test_usable_weekRules(logger as Logger) as Boolean {
         && !Usable.weekRules(null, null, now);
 }
 
+//! Payload watch face: bidang 5 jam diisi limit mingguan kalau mingguan yang menentukan.
 (:test)
 function test_quota_encodeWeekRules(logger as Logger) as Boolean {
-    // Kiri: mingguan habis walau 5 jam penuh. Kanan: cuma punya limit mingguan (57% terpakai).
     var p0 = { "d" => "g", "n" => "MAIN", "k" => 900, "s" => [0, 0], "w" => [100, 9000] };
     var p1 = { "d" => "g", "n" => "ULTR", "k" => 900, "w" => [57, 8000] };
-    var d = Quota.decode(Quota.encodeSlots({ "t" => 900 }, p0, p1, 0, "CLAU", 1, "GEMI", 1000));
-    if (d == null) {
-        return false;
-    }
-    logger.debug(d.toString());
-    var q = Dial.quota(d, 1000);
-    var later = Dial.quota(d, 9000);
-    return d[2] == 100 && d[3] == 9000 && d[4] == 100
-        && q[0] == 0 && q[2] == 0                          // angka 0 + tanda mingguan kritis
-        && q[Dial.N] == 43 && q[Dial.N + 2] == 43
-        && later[0] == 100 && later[1] == 1;               // setelah reset: ~100
+    var s = Quota.encodeSlots({ "t" => 900 }, p0, p1, 0, "CLAU", 1, "GEMI", 1000);
+    logger.debug(s);
+    return s.equals("3|900|1|MAIN|900|100|9000|100|9000|1|ULTR|900|57|8000|57|8000");
 }

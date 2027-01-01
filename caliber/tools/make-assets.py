@@ -3,14 +3,11 @@
     python caliber/tools/make-assets.py [--target caliber|halo|all] [--jbm <folder berisi JetBrainsMono-*.ttf>]
                                         [--rc <RobotoCondensed[wght].ttf>] [--logos <folder berisi claude.png, gemini.png>]
 
-Angka: JetBrains Mono (nol polos). Teks kecil (hari/tanggal, BPM/PWR/LOW/AGO): Roboto Condensed Medium
-(wght 500) dari font variabel Google Fonts, karena fr165 cuma punya vektor RobotoCondensedBold/Regular.
-Tanpa --jbm / --rc, rilis resmi JetBrains Mono v2.304 dan Roboto Condensed[wght] (keduanya SIL OFL 1.1)
-diunduh ke folder sementara. Hasil: <proyek>/resources/fonts/*.fnt + *_0.png, OFL.txt (JetBrains Mono),
-OFL-RobotoCondensed.txt (Caliber), <proyek>/resources/drawables/logo_*_{mono,dim}.png, dan launcher icon
-Halo. Logo monokrom Caliber dibuat dari logo resmi 48 px di watch/resources/drawables (lihat LOGOS.md);
-logo Halo 14 px langsung dari logo resmi resolusi tinggi (URL di LOGOS.md, diunduh kalau --logos nggak
-diberikan) dengan filter area, supaya tepinya halus. Default --target all. Butuh Pillow + fontTools.
+Angka: JetBrains Mono (nol polos). Teks (hari/tanggal, label): Roboto Condensed Medium (wght 500) dari font
+variabel Google Fonts, karena fr165 cuma punya vektor RobotoCondensedBold/Regular. Tanpa --jbm / --rc, rilis resmi
+JetBrains Mono v2.304 dan Roboto Condensed[wght] (keduanya SIL OFL 1.1) diunduh ke folder sementara. Logo monokrom
+18 px dari logo resmi resolusi tinggi (URL di LOGOS.md, diunduh kalau --logos nggak diberikan) dengan filter area.
+Default --target all. Butuh Pillow + fontTools.
 """
 import math
 import io
@@ -31,39 +28,35 @@ JBM_ZIP = "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/J
 RC_BASE = "https://github.com/google/fonts/raw/main/ofl/robotocondensed/"
 RC_TTF = "RobotoCondensed%5Bwght%5D.ttf"
 
-# (nama resource, bobot, ukuran px, glyph) -- ukuran & glyph dari docs/desain-watchface.md ("Caliber").
-SPECS = [
-    ("quota", "Medium", 24, "0123456789-"),   # angka sisa di subdial
-    ("quota3", "Medium", 21, "0123456789"),   # angka 3 digit (100)
-    ("tilde", "Regular", 13, "~"),            # tanda perkiraan
-    ("hr", "Medium", 22, "0123456789-"),      # angka HR
-    ("batt", "Medium", 20, "0123456789"),     # angka baterai
-    ("aod", "Regular", 18, "0123456789-~"),   # always-on: kuota & baterai
-    ("aodhr", "Regular", 20, "0123456789-"),  # always-on: HR
-]
+DIGITS = "0123456789"
+ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "
+DATE_LETTERS = "".join(sorted(set("SUNMONTUEWEDTHUFRISAT" "JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC")))
 
+# Kolom kuota, sama di kedua watch face (face-shared/Column.mc): (nama resource, bobot, ukuran px, glyph).
+COLUMN_SPECS = [
+    ("quota", "Medium", 48, DIGITS + "-"),       # angka sisa
+    ("quota3", "Medium", 38, DIGITS),            # angka sisa 3 digit (100)
+    ("spent", "Medium", 30, DIGITS + ":"),       # kuota habis: jam reset jadi angka utama
+    ("reset", "Medium", 21, DIGITS + ":"),       # jam reset di bawah angka
+    ("tilde", "Medium", 24, "~"),                # tanda perkiraan
+    ("aod", "Regular", 32, DIGITS + "-~"),       # always-on: angka sisa
+    ("aodsmall", "Regular", 18, DIGITS + ":-"),  # always-on: jam reset, HR, baterai
+    ("vital", "Medium", 24, DIGITS + "-"),       # HR + baterai
+]
 # Roboto Condensed Medium: (nama resource, ukuran px, glyph).
-DAY_LETTERS = sorted(set("SUNMONTUEWEDTHUFRISAT"))
-LBL_LETTERS = sorted(set("BPMPWRLOWAGOMHD"))
-ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 RC_SPECS = [
-    ("date", 15, "".join(DAY_LETTERS) + "0123456789 "),  # "THU 17"
-    ("label", 12, "".join(LBL_LETTERS) + "0123456789 "),  # BPM, PWR, LOW, "45M AGO"
-    ("tag", 13, ALNUM),                                   # 4-char nickname di subdial saat 2 slot 1 keluarga (cap ~10 px)
+    ("date", 21, DATE_LETTERS + DIGITS + " "),   # "THU 17" / "THU 17 DEC"
+    ("label", 17, ALNUM),                        # "7D 22", "EMPTY", "45M AGO", tag 4 karakter
 ]
 RC_WGHT = 500
 
-# Halo (docs/desain-watchface.md, bagian Halo): semua teks JetBrains Mono, nol polos.
 HL = ROOT / "halo" / "resources"
-HL_DATE_LETTERS = sorted(set("SUNMONTUEWEDTHUFRISAT" "JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC" "MHD"))
+# Jam digital Halo.
 HL_SPECS = [
-    ("clock", "Light", 100, "0123456789"),     # jam besar (mode aktif)
-    ("clockaod", "Thin", 88, "0123456789"),    # jam always-on: goresan tipis + sedikit lebih kecil -> piksel menyala rendah
-    ("date", "Regular", 15, "".join(HL_DATE_LETTERS) + "0123456789 "),  # "THU 17 DEC", umur "45M"
-    ("num", "Regular", 18, "0123456789-~"),    # angka kuota, "~" perkiraan, "--" tanpa data
-    ("vital", "Regular", 16, "0123456789-"),   # HR + baterai
-    ("label", "Medium", 11, ALNUM),            # BPM, PWR, LOW + 4-char nickname inline (saat 2 slot 1 keluarga)
+    ("clock", "Light", 100, DIGITS),     # mode aktif
+    ("clockaod", "Thin", 88, DIGITS),    # always-on: goresan tipis + sedikit lebih kecil -> piksel menyala rendah
 ]
+LOGO_PX = 18
 
 
 def jbm_dir(arg: str | None) -> Path:
@@ -150,22 +143,6 @@ def official_logo(prov: str, folder: str | None) -> Image.Image:
     return sq
 
 
-def crit_logo(src: Path | Image.Image, dst: Path, size: int, resample=Image.BOX, sharpen_alpha: bool = False) -> None:
-    """Logo monokrom merah (#E5484D) untuk penanda sisa mingguan <= 10% di Hairline (alpha tetap murni)."""
-    im = (src if isinstance(src, Image.Image) else Image.open(src)).convert("RGBA").resize((size, size), resample)
-    _, _, _, a = im.split()
-    if sharpen_alpha:
-        a = a.point(lambda v: 0 if v < 28 else min(255, round((v - 28) * 255 / 195)))
-    out = Image.merge("RGBA", (
-        Image.new("L", (size, size), 0xE5),
-        Image.new("L", (size, size), 0x48),
-        Image.new("L", (size, size), 0x4D),
-        a,
-    ))
-    out.save(dst)
-    print(f"{dst.relative_to(ROOT)}: {size}x{size} merah #E5484D")
-
-
 def mono_logo(src: Path | Image.Image, dst: Path, size: int, level: float, resample=Image.LANCZOS, sharpen_alpha: bool = False) -> None:
     """Logo resmi -> abu-abu dengan kecerahan `level` (0..1) di atas hitam; alpha dipertahankan.
     resample=Image.BOX (rata-rata area) untuk sumber resolusi tinggi: tanpa ringing Lanczos di 14 px.
@@ -212,55 +189,30 @@ def hairline_icon(dst: Path, size: int = 54) -> None:
     print(f"{dst.relative_to(ROOT)}: launcher icon {size}x{size}")
 
 
-def make_face(src: Path, rc_arg: str | None) -> None:
-    for name, weight, size, glyphs in SPECS:
-        ttf = src / f"JetBrainsMono-{weight}.ttf"
-        subprocess.run([sys.executable, str(MAKE_FONT), str(ttf), str(size), str(FONTS / name), glyphs, "--plain-zero"], check=True)
-    ofl = src / "OFL.txt"
-    if ofl.exists():
-        (FONTS / "OFL.txt").write_bytes(ofl.read_bytes())
-    rc, rc_ofl = rc_files(rc_arg)
-    for name, size, glyphs in RC_SPECS:
-        subprocess.run([sys.executable, str(MAKE_FONT), str(rc), str(size), str(FONTS / name), glyphs, "--wght", str(RC_WGHT)], check=True)
-    if rc_ofl:
-        (FONTS / "OFL-RobotoCondensed.txt").write_bytes(rc_ofl.read_bytes())
-    DRAW.mkdir(parents=True, exist_ok=True)
-    # Bintang Gemini lebih tipis -> +20%; Codex/Other langsung dari sumber hi-res + BOX supaya
-    # ruang tengah Codex tetap bersih & kecerahan optik keempat ikon seimbang (review 3 juri v0.7.0).
-    for prov, boost in (("claude", 1.0), ("gemini", 1.2)):
-        src_logo = ROOT / "watch" / "resources" / "drawables" / f"logo_{prov}_48.png"
-        mono_logo(src_logo, DRAW / f"logo_{prov}_mono.png", 18, 0.8 * boost)  # normal
-        mono_logo(src_logo, DRAW / f"logo_{prov}_dim.png", 18, 0.35 * boost)  # basi / tertimpa jarum
-    for prov, lvl, dlvl, sharp in (("codex", 0.78, 0.34, True), ("other", 0.68, 0.30, False)):
-        src_logo = official_logo(prov, None)
-        mono_logo(src_logo, DRAW / f"logo_{prov}_mono.png", 18, lvl, Image.BOX, sharp)
-        mono_logo(src_logo, DRAW / f"logo_{prov}_dim.png", 18, dlvl, Image.BOX, sharp)
-
-
-def make_hairline(src: Path, logos: str | None) -> None:
-    fonts = HL / "fonts"
-    draw = HL / "drawables"
+def make_fonts(src: Path, rc: Path, rc_ofl: Path | None, fonts: Path, specs: list) -> None:
     fonts.mkdir(parents=True, exist_ok=True)
-    draw.mkdir(parents=True, exist_ok=True)
-    for name, weight, size, glyphs in HL_SPECS:
+    for name, weight, size, glyphs in specs:
         ttf = src / f"JetBrainsMono-{weight}.ttf"
         subprocess.run([sys.executable, str(MAKE_FONT), str(ttf), str(size), str(fonts / name), glyphs, "--plain-zero"], check=True)
-    ofl = src / "OFL.txt"
-    if ofl.exists():
-        (fonts / "OFL.txt").write_bytes(ofl.read_bytes())
-    # Logo 14 px = tinggi digit angka kuota 18 px (13 px); dari logo resmi resolusi tinggi dengan filter area
-    # (sumber 48 px + Lanczos bergerigi di 16 px). Kecerahan optik 4 keluarga diseimbangkan (review 3 juri).
+    for name, size, glyphs in RC_SPECS:
+        subprocess.run([sys.executable, str(MAKE_FONT), str(rc), str(size), str(fonts / name), glyphs, "--wght", str(RC_WGHT)], check=True)
+    if (src / "OFL.txt").exists():
+        (fonts / "OFL.txt").write_bytes((src / "OFL.txt").read_bytes())
+    if rc_ofl:
+        (fonts / "OFL-RobotoCondensed.txt").write_bytes(rc_ofl.read_bytes())
+
+
+def make_logos(logos: dict[str, Image.Image], draw: Path) -> None:
+    """Logo 18 px dari logo resmi resolusi tinggi dengan filter area; kecerahan optik 4 keluarga diseimbangkan."""
+    draw.mkdir(parents=True, exist_ok=True)
     for prov, lvl, dlvl, sharp in (
-        ("claude", 0.78, 0.34, False),
-        ("gemini", 0.78 * 1.2, 0.34 * 1.2, False),
-        ("codex", 0.74, 0.32, True),
-        ("other", 0.66, 0.29, False),
+        ("claude", 0.92, 0.42, False),
+        ("gemini", 1.0, 0.46, False),
+        ("codex", 0.86, 0.38, True),
+        ("other", 0.78, 0.34, False),
     ):
-        src_logo = official_logo(prov, logos)
-        mono_logo(src_logo, draw / f"logo_{prov}_mono.png", 14, lvl, Image.BOX, sharp)
-        mono_logo(src_logo, draw / f"logo_{prov}_dim.png", 14, dlvl, Image.BOX, sharp)
-        crit_logo(src_logo, draw / f"logo_{prov}_crit.png", 14, Image.BOX, sharp)
-    hairline_icon(draw / "launcher_icon.png")
+        mono_logo(logos[prov], draw / f"logo_{prov}_mono.png", LOGO_PX, lvl, Image.BOX, sharp)
+        mono_logo(logos[prov], draw / f"logo_{prov}_dim.png", LOGO_PX, dlvl, Image.BOX, sharp)
 
 
 def main() -> None:
@@ -272,11 +224,15 @@ def main() -> None:
     if target not in ("caliber", "halo", "all"):
         sys.exit("--target harus caliber, halo, atau all")
     src = jbm_dir(arg)
+    rc, rc_ofl = rc_files(rc_arg)
+    icons = {prov: official_logo(prov, logos) for prov in ("claude", "gemini", "codex", "other")}
     if target in ("caliber", "all"):
-        FONTS.mkdir(parents=True, exist_ok=True)
-        make_face(src, rc_arg)
+        make_fonts(src, rc, rc_ofl, FONTS, COLUMN_SPECS)
+        make_logos(icons, DRAW)
     if target in ("halo", "all"):
-        make_hairline(src, logos)
+        make_fonts(src, rc, rc_ofl, HL / "fonts", COLUMN_SPECS + HL_SPECS)
+        make_logos(icons, HL / "drawables")
+        hairline_icon(HL / "drawables" / "launcher_icon.png")
 
 
 if __name__ == "__main__":

@@ -115,6 +115,9 @@ const PUSH_SECRET = process.env.PUSH_SECRET || '';
 
 const MAX_DISCOVERED_PROVIDERS = 8;
 const LIMIT_DRIVERS = new Set(['claudeAgent', 'antigravity', 'codex']);
+// Dibayar per pemakaian (kredit API), jadi nggak pernah punya kuota 5 jam/mingguan. Dilewati dari sumbernya, juga
+// kalau pernah tercatat di ingatan; cuma ikut kalau disebut eksplisit di PROVIDERS.
+const CREDIT_DRIVERS = new Set(['opencode']);
 const FAMILY_ORDER = { c: 0, g: 1, x: 2, o: 3 };
 
 export function familyOf(driver) {
@@ -195,7 +198,7 @@ export function discoverProviders(cachesDir = join(T3_HOME, 'caches'), env = pro
     }
     if (!isPlainObject(raw)) {
       const id = file.slice(0, -'.json'.length);
-      if (Object.hasOwn(known, id) && (!allow || allow.includes(id))) {
+      if (Object.hasOwn(known, id) && (allow ? allow.includes(id) : !CREDIT_DRIVERS.has(known[id].driver))) {
         found.push(providerSpec(id, known[id].driver, known[id].name, null));
       }
       continue;
@@ -203,7 +206,7 @@ export function discoverProviders(cachesDir = join(T3_HOME, 'caches'), env = pro
     const id = typeof raw.instanceId === 'string' ? raw.instanceId.trim() : '';
     const driver = typeof raw.driver === 'string' ? raw.driver.trim() : '';
     if (!id || id.length > 32 || !driver) continue;
-    if (allow && !allow.includes(id)) continue;
+    if (allow ? !allow.includes(id) : CREDIT_DRIVERS.has(driver)) continue;
     if (raw.enabled === false || raw.status === 'disabled') continue;
 
     const ul = raw.usageLimits;
@@ -1036,6 +1039,13 @@ export function buildSnapshot(limits, now = Date.now(), providers = PROVIDERS) {
       continue;
     }
     const entry = { k: sec(Date.parse(ul.checkedAt) || 0), s: winSession(ul, p), w: winWeekly(ul, p) };
+    // Cuma punya window lain (mis. budget API berbayar): nggak ada kuota 5 jam/mingguan untuk ditampilkan, jadi
+    // jangan jadi halaman kosong di jam. Akun berkuota yang cek terakhirnya gagal nggak lewat sini: angkanya
+    // sudah diisi lagi dari ingatan (restoreLimits) sebelum snapshot dibuat.
+    if (!hasQuota(entry)) {
+      if (p.key) snap[p.key] = null;
+      continue;
+    }
     if (p.extra) {
       const es = findWin(ul, p.extra.session);
       const ew = findWin(ul, p.extra.weekly);
@@ -1058,6 +1068,8 @@ export function buildSnapshot(limits, now = Date.now(), providers = PROVIDERS) {
   if (multi && list.length > 0) snap.p = list;
   return snap;
 }
+
+function hasQuota(entry) { return (entry.s?.[0] ?? -1) >= 0 || (entry.w?.[0] ?? -1) >= 0; }
 
 // Baris history.jsonl: waktu catat (`ts`) + isi snapshot apa adanya (t, c, g, dan p kalau ada).
 // Provider legacy yang datanya nggak ada tetap ditulis null supaya analisis tahu bedanya dengan 0%.

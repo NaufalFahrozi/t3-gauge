@@ -858,6 +858,50 @@ test('provider tetap ditemukan dan memakai angka terakhir saat cache-nya kosong 
   }
 });
 
+// Dua hal yang gampang tertukar: provider berkredit (nggak pernah punya kuota) vs akun berkuota yang cek terakhirnya gagal.
+const cacheFile = (dir, id, driver, name, extra) => writeFileSync(join(dir, `${id}.json`),
+  JSON.stringify({ instanceId: id, driver, status: 'ready', enabled: true, displayName: name, ...extra }));
+const creditUsage = { checkedAt: new Date(NOW).toISOString(), windows: [{ id: 'credits', kind: 'budget', usedPercent: 12 }] };
+
+test('provider berkredit tanpa jendela kuota nggak pernah ikut, baik dari cache maupun ingatan', () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3g-credit-'));
+  try {
+    cacheFile(dir, 'claudeAgent', 'claudeAgent', 'DINK', { usageLimits: claudeLimits(1) });
+    cacheFile(dir, 'opencode', 'opencode', 'NATE', { usageLimits: creditUsage });
+    assert.deepEqual(discoverProviders(dir, {}).map((p) => p.name), ['DINK']);
+    const known = { opencode: { driver: 'opencode', name: 'NATE', limits: creditUsage } };
+    assert.deepEqual(discoverProviders(dir, {}, known).map((p) => p.name), ['DINK']);
+    writeFileSync(join(dir, 'opencode.json'), '{"instanceId":"openc');
+    assert.deepEqual(discoverProviders(dir, {}, known).map((p) => p.name), ['DINK']);
+    // Driver lain yang belum dikenal tapi juga cuma punya window kredit: ditemukan, tapi nggak jadi halaman.
+    const other = [...CLAUDE, { key: null, instanceId: 'baru', driver: 'baru', family: 'o', name: 'BARU' }];
+    const snap = buildSnapshot({ claudeAgent: claudeLimits(1), baru: creditUsage }, NOW, other);
+    assert.deepEqual(snap.p.map((e) => e.n), ['DINK']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('akun berkuota yang gagal dicek tetap tampil (umur asli), sementara provider berkredit tetap hilang', () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3g-mix-'));
+  try {
+    const last = rememberLimits({}, { claudeAgent: claudeLimits(50) }, CLAUDE);
+    cacheFile(dir, 'claudeAgent', 'claudeAgent', 'DINK', { status: 'warning', usageLimits: { unavailable: true, windows: [] } });
+    cacheFile(dir, 'antigravity', 'antigravity', 'COLE', { usageLimits: { checkedAt: new Date(NOW).toISOString(),
+      windows: [{ id: 'gemini-5h', usedPercent: 5, resetsAt: '2026-12-24T16:00:00Z' }] } });
+    cacheFile(dir, 'opencode', 'opencode', 'NATE', { usageLimits: creditUsage });
+    const found = discoverProviders(dir, {}, last);
+    const limits = restoreLimits({ claudeAgent: { unavailable: true, windows: [] },
+      antigravity: JSON.parse(readFileSync(join(dir, 'antigravity.json'), 'utf8')).usageLimits, opencode: creditUsage }, last, found);
+    const snap = buildSnapshot(limits, NOW, found);
+    assert.deepEqual(snap.p.map((e) => e.n), ['DINK', 'COLE']);
+    assert.equal(snap.p[0].s[0], 40);
+    assert.equal(snap.p[0].k, Math.floor((NOW - 50 * 60000) / 1000));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('angka baru selalu menang atas ingatan, dan ingatan > 24 jam dibuang', () => {
   const last = rememberLimits({}, { claudeAgent: claudeLimits(50) }, CLAUDE);
   const now = claudeLimits(1);
