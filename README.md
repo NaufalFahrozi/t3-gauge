@@ -6,8 +6,8 @@
 
 A read-only Garmin Connect IQ **glance**, **companion app**, and two **watch faces** for the **Forerunner 165** that track how much of your AI usage limits you have left—auto-discovering every active **Claude**, **Gemini (Antigravity)**, **Codex**, and custom multi-account provider from [T3 Code](https://github.com/pingdotgg/t3code), with an on-watch **Left / Right slot picker** synced to both watch faces over a private complication with zero extra fetches.
 
-[![CI](https://img.shields.io/github/actions/workflow/status/NaufalFahrozi/t3-gauge/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/NaufalFahrozi/t3-gauge/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/NaufalFahrozi/t3-gauge?style=flat-square&label=Release)](https://github.com/NaufalFahrozi/t3-gauge/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/naufalfahrozi/t3-gauge/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/naufalfahrozi/t3-gauge/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/naufalfahrozi/t3-gauge?style=flat-square&label=Release)](https://github.com/naufalfahrozi/t3-gauge/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 ![Forerunner 165](https://img.shields.io/badge/Device-Forerunner_165-30363D?style=flat-square)
 ![Connect IQ SDK 9.2](https://img.shields.io/badge/Connect_IQ-9.2-007CC3?style=flat-square&logo=garmin&logoColor=white)

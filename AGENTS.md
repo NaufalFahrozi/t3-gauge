@@ -1,6 +1,6 @@
 # AGENTS.md: t3-gauge
 
-Instruksi proyek sekaligus serah terima antar thread/model (Claude & Gemini). Baca ini dulu sebelum kerja. **Repo ini publik** (github.com/NaufalFahrozi/t3-gauge): apa pun yang di-commit bisa dibaca siapa saja.
+Instruksi proyek sekaligus serah terima antar thread/model (Claude & Gemini). Baca ini dulu sebelum kerja. **Repo ini publik** (github.com/naufalfahrozi/t3-gauge): apa pun yang di-commit bisa dibaca siapa saja.
 
 ## Tujuan
 

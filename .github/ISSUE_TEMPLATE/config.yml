@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Report a security issue privately
-    url: https://github.com/NaufalFahrozi/t3-gauge/security/advisories/new
+    url: https://github.com/naufalfahrozi/t3-gauge/security/advisories/new
     about: Please don't report secret leaks or vulnerabilities in a public issue.
